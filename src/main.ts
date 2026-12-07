@@ -234,9 +234,18 @@ const skyNight = color(HEX.night).clone()
 const clear = new Color()
 const camTarget = new Vector3()
 const camPos = new Vector3()
+/** What the camera is aimed at, eased separately from where it is. */
+const lookAt = new Vector3()
 let orbit = 0
 let snap = false
 let talkCam = false
+/** Seconds since a conversation ended: the camera eases back, not cuts. */
+let sinceTalk = 99
+/** Where the camera leads the player, eased. */
+const lead = new Vector3()
+let fov = 42
+/** Eases toward a target at `rate` per second, whatever the frame rate. */
+const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt)
 
 // A game controller: it walks you in play and drives whatever menu is up.
 // Arriving from the website with a name and a difficulty already chosen
@@ -349,8 +358,9 @@ engine.onUpdate((delta) => {
     orbit += delta * 0.06
     camTarget.set(80 + Math.cos(orbit) * 30, 0, 75 + Math.sin(orbit) * 20)
     camPos.set(camTarget.x + Math.sin(orbit) * 50, 62, camTarget.z + Math.cos(orbit) * 50)
-    cam.position.lerp(camPos, 0.05)
+    cam.position.lerp(camPos, ease(3, delta))
     cam.lookAt(camTarget)
+    lookAt.copy(camTarget)
   } else if (game.talkingTo) {
     // Over your shoulder, looking at whoever is talking, the way a film
     // shoots a conversation. Pulled in if a wall is in the way.
@@ -376,29 +386,42 @@ engine.onUpdate((delta) => {
     // frame, clear of the subtitles.
     camPos.set(chosen.x, n.y + 2.55, chosen.z)
     camTarget.set(n.x, n.y + 1.2, n.z)
-    cam.position.lerp(camPos, Math.min(1, delta * 7))
-    cam.lookAt(camTarget)
-    if (cam.fov !== 34) {
-      cam.fov = 34
-      cam.updateProjectionMatrix()
-    }
-    talkCam = true
+    // Swooping down into the conversation rather than cutting to it.
+    const into = talkCam ? 7 : 3.5
+    cam.position.lerp(camPos, ease(into, delta))
+    lookAt.lerp(camTarget, ease(into * 1.3, delta))
+    cam.lookAt(lookAt)
+    fov += (34 - fov) * ease(4, delta)
+    if (cam.position.distanceTo(camPos) < 0.5) talkCam = true
+    sinceTalk = 0
   } else {
-    if (talkCam) {
-      talkCam = false
-      cam.fov = 42
-      cam.updateProjectionMatrix()
-      snap = true
-    }
+    talkCam = false
+    sinceTalk += delta
+    fov += (42 - fov) * ease(3, delta)
     const b = game.player.body
     const vent = game.player.inVent
     const height = vent ? 17 : 21
     const back = vent ? 8.5 : 11.5
-    camTarget.lerp(new Vector3(b.x, b.y * 0.5, b.z - 0.6), snap ? 1 : Math.min(1, delta * 6))
+    // Lead the player a little in the direction they are going, so more of
+    // what is ahead is on screen; eased so a turn swings the view, not jerks it.
+    const reach = Math.min(2.4, b.speed * 0.38)
+    lead.lerp(new Vector3(Math.sin(b.yaw) * reach, 0, Math.cos(b.yaw) * reach), ease(1.6, delta))
+    const want = new Vector3(b.x + lead.x, b.y * 0.5, b.z - 0.6 + lead.z)
+    // Moved across the map (caught, sent back to your cell): cut, don't fly.
+    if (want.distanceTo(camTarget) > 30) snap = true
+    // Just out of a conversation: ease back up, gently at first.
+    const back2 = Math.min(1, sinceTalk / 0.9)
+    const rate = 0.25 + 0.75 * back2 * back2
+    camTarget.lerp(want, snap ? 1 : ease(6 * rate, delta))
     camPos.set(camTarget.x, camTarget.y + height, camTarget.z + back)
-    cam.position.lerp(camPos, snap ? 1 : Math.min(1, delta * 5))
+    cam.position.lerp(camPos, snap ? 1 : ease(5 * rate, delta))
+    lookAt.lerp(camTarget, snap ? 1 : ease(10 * rate, delta))
     snap = false
-    cam.lookAt(camTarget)
+    cam.lookAt(lookAt)
+  }
+  if (Math.abs(cam.fov - fov) > 0.01) {
+    cam.fov = fov
+    cam.updateProjectionMatrix()
   }
   document.body.classList.toggle('talking', !!game.talkingTo)
   // Now the camera is placed: nobody it cannot see is posed or drawn.
