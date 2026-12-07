@@ -59,8 +59,16 @@ try {
   game.useCrowd(people)
   // Footsteps, on the beat of each person's stride: yours at full weight,
   // anyone else's fading out over a dozen metres. Not on the title screen.
+  // Which foot each person put down last, for prints in the snow.
+  const leftFoot = new WeakMap<object, boolean>()
   people.onStep = (i, b, strength) => {
     if (!started || game.player.inVent) return
+    const out = game.grid.zone(Math.floor(b.x / 2), Math.floor(b.z / 2))
+    if (out === 'yard' || out === 'outside') {
+      const left = !leftFoot.get(b)
+      leftFoot.set(b, left)
+      game.dynamic.footstep(b.x, b.z, b.yaw, left)
+    }
     const me = game.player.body
     const d = i === 0 ? 0 : Math.hypot(b.x - me.x, b.z - me.z)
     if (d > 12) return

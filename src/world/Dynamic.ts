@@ -11,8 +11,14 @@ import {
   MeshBasicMaterial,
   Object3D,
   Points,
-  PointsMaterial,
+  RingGeometry,
+  ShaderMaterial,
+  InstancedMesh,
+  InstancedBufferAttribute,
+  CircleGeometry,
+  Matrix4,
 } from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { HEX, color } from '../art/palette'
 import { mergePainted } from '../art/paint'
 import { toon } from '../art/toonMaterial'
@@ -308,33 +314,56 @@ export class Dynamic {
   private rain: LineSegments | null = null
   private snow: Points | null = null
   private readonly drops = new Float32Array(900 * 3)
+  /** Rings where raindrops land, and footprints in the snow: little flat
+   *  marks on the ground that grow or fade with age (seconds). */
+  private splashes: Marks | null = null
+  private prints: Marks | null = null
+  private weatherNow: string = 'clear'
 
   /** Moves the rain or snow along, around (x, z), only where `open` says outdoors. */
   updateWeather(kind: 'clear' | 'rain' | 'fog' | 'snow' | 'wind', x: number, z: number, delta: number, open: (x: number, z: number) => boolean): void {
     const n = 900
+    this.weatherNow = kind
     if (!this.rain) {
       const g = new BufferGeometry()
       g.setAttribute('position', new BufferAttribute(new Float32Array(n * 6), 3))
-      this.rain = new LineSegments(g, new LineBasicMaterial({ color: 0xbcd4e6, transparent: true, opacity: 0.55 }))
+      this.rain = new LineSegments(g, new LineBasicMaterial({ color: 0xbcd4e6, transparent: true, opacity: 0.5 }))
       this.rain.frustumCulled = false
       const s = new BufferGeometry()
       s.setAttribute('position', new BufferAttribute(new Float32Array(n * 3), 3))
-      this.snow = new Points(s, new PointsMaterial({ color: 0xffffff, size: 0.16, transparent: true, opacity: 0.9 }))
+      // Flakes come in sizes; each one is a soft round dot, smaller further off.
+      s.setAttribute('size', new BufferAttribute(Float32Array.from({ length: n }, () => 0.6 + cosmetic() ** 2 * 1.2), 1))
+      this.snow = new Points(s, flakeMaterial())
       this.snow.frustumCulled = false
-      this.group.add(this.rain, this.snow)
+      this.splashes = new Marks(160, splashMaterial(), new RingGeometry(0.62, 1, 14).rotateX(-Math.PI / 2))
+      this.prints = new Marks(220, printMaterial(), footprintGeometry())
+      this.group.add(this.rain, this.snow, this.splashes.mesh, this.prints.mesh)
       for (let i = 0; i < n; i++) this.drops[i * 3 + 1] = -100
     }
+    this.splashes!.update(delta, 0.38)
+    this.prints!.update(delta, 45)
     this.rain.visible = kind === 'rain'
     this.snow!.visible = kind === 'snow'
     if (kind !== 'rain' && kind !== 'snow') return
     const fall = kind === 'rain' ? 22 : 1.6
     const R = 26
     const d = this.drops
+    // The wind leans the rain and carries the snow, gusting.
+    const gust = 0.5 + 0.5 * Math.sin(this.time * 0.37) * Math.sin(this.time * 0.91 + 1)
+    const driftX = kind === 'rain' ? 2.6 + gust * 2 : 0.35 + gust * 0.5
     for (let i = 0; i < n; i++) {
-      d[i * 3 + 1] -= fall * delta
-      if (kind === 'snow') d[i * 3] += Math.sin(this.time * 1.3 + i) * delta * 0.4
+      d[i * 3 + 1] -= fall * delta * (kind === 'snow' ? 0.75 + (i % 7) * 0.07 : 1)
+      d[i * 3] += driftX * delta
+      if (kind === 'snow') {
+        // Flakes flutter: each on its own little loop.
+        d[i * 3] += Math.sin(this.time * 1.3 + i) * delta * 0.4
+        d[i * 3 + 2] += Math.cos(this.time * 0.9 + i * 1.7) * delta * 0.3
+      }
       const far = Math.abs(d[i * 3] - x) > R || Math.abs(d[i * 3 + 2] - z) > R
       if (d[i * 3 + 1] < 0 || far) {
+        // A drop that hits the ground near the player splashes.
+        if (kind === 'rain' && !far && d[i * 3 + 1] > -50 && (d[i * 3] - x) ** 2 + (d[i * 3 + 2] - z) ** 2 < 15 * 15 && cosmetic() < 0.5)
+          this.splashes!.add(d[i * 3], d[i * 3 + 2], 0, 0.1 + cosmetic() * 0.1)
         // Somewhere new above open ground, or nowhere this frame.
         const nx = x + (cosmetic() * 2 - 1) * R
         const nz = z + (cosmetic() * 2 - 1) * R
@@ -346,9 +375,13 @@ export class Dynamic {
     if (kind === 'rain') {
       const pos = this.rain.geometry.getAttribute('position') as BufferAttribute
       const a = pos.array as Float32Array
+      // A streak along the way the drop is moving: as long as it falls in
+      // about a thirtieth of a second.
+      const lean = driftX / fall
       for (let i = 0; i < n; i++) {
-        a[i * 6] = a[i * 6 + 3] = d[i * 3]
+        a[i * 6] = d[i * 3]
         a[i * 6 + 1] = d[i * 3 + 1]
+        a[i * 6 + 3] = d[i * 3] - lean * 0.7
         a[i * 6 + 4] = d[i * 3 + 1] + 0.7
         a[i * 6 + 2] = a[i * 6 + 5] = d[i * 3 + 2] + 0.15
       }
@@ -358,6 +391,14 @@ export class Dynamic {
       ;(pos.array as Float32Array).set(d)
       pos.needsUpdate = true
     }
+  }
+
+  /** A footstep outdoors: in snow it leaves a print (left or right of where
+   *  they walk), which fades over the best part of a minute. */
+  footstep(x: number, z: number, yaw: number, left: boolean): void {
+    if (this.weatherNow !== 'snow' || !this.prints) return
+    const side = left ? 0.11 : -0.11
+    this.prints.add(x + Math.cos(yaw) * side, z - Math.sin(yaw) * side, yaw, 1)
   }
 
   // ---- Christmas: a tree in the canteen and paper chains ----
@@ -607,4 +648,148 @@ export class Dynamic {
       })
     }
   }
+}
+
+// ---- Weather marks ----
+
+/**
+ * A pool of flat marks on the ground, each with an age: rain splashes that
+ * spread and fade in a third of a second, footprints that fade over most of
+ * a minute. The oldest is reused when the pool is full. Their materials
+ * read the age (aAge, 0 new to 1 gone) and size (aSize).
+ */
+class Marks {
+  readonly mesh: InstancedMesh
+  private readonly age: InstancedBufferAttribute
+  private readonly size: InstancedBufferAttribute
+  private next = 0
+  private live = 0
+  private readonly m = new Matrix4()
+
+  constructor(
+    private readonly count: number,
+    material: ShaderMaterial,
+    geometry: BufferGeometry,
+  ) {
+    this.age = new InstancedBufferAttribute(new Float32Array(count).fill(1), 1)
+    this.size = new InstancedBufferAttribute(new Float32Array(count).fill(0), 1)
+    geometry.setAttribute('aAge', this.age)
+    geometry.setAttribute('aSize', this.size)
+    this.mesh = new InstancedMesh(geometry, material, count)
+    this.mesh.frustumCulled = false
+    this.mesh.renderOrder = 2
+    this.mesh.visible = false
+  }
+
+  add(x: number, z: number, yaw: number, size: number): void {
+    const i = this.next
+    this.next = (i + 1) % this.count
+    this.m.makeRotationY(yaw).setPosition(x, 0.015, z)
+    this.mesh.setMatrixAt(i, this.m)
+    this.mesh.instanceMatrix.needsUpdate = true
+    this.age.setX(i, 0)
+    this.size.setX(i, size)
+    this.size.needsUpdate = true
+    this.live = this.count
+    this.mesh.visible = true
+  }
+
+  /** Ages every mark; `life` is how many seconds one lasts. */
+  update(delta: number, life: number): void {
+    if (this.live === 0) return
+    const a = this.age.array as Float32Array
+    const step = delta / life
+    let any = false
+    for (let i = 0; i < this.count; i++) {
+      if (a[i] >= 1) continue
+      a[i] = Math.min(1, a[i] + step)
+      any = true
+    }
+    this.age.needsUpdate = true
+    if (!any) {
+      this.live = 0
+      this.mesh.visible = false
+    }
+  }
+}
+
+/** Soft round snowflakes, smaller with distance. */
+function flakeMaterial(): ShaderMaterial {
+  return new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    vertexShader: /* glsl */ `
+      attribute float size;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        // About 0.12 of a unit across, in pixels on a screen ~1000 tall.
+        gl_PointSize = clamp(size * 0.12 * projectionMatrix[1][1] * 500.0 / -mv.z, 1.5, 12.0);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      void main() {
+        float r = length(gl_PointCoord - 0.5) * 2.0;
+        if (r > 1.0) discard;
+        gl_FragColor = vec4(1.0, 1.0, 1.0, (1.0 - smoothstep(0.35, 1.0, r)) * 0.92);
+      }`,
+  })
+}
+
+/** A ring that spreads out from where a drop landed and fades as it goes. */
+function splashMaterial(): ShaderMaterial {
+  return new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    vertexShader: /* glsl */ `
+      attribute float aAge;
+      attribute float aSize;
+      varying float vAge;
+      void main() {
+        vAge = aAge;
+        float grow = aSize * (0.25 + 0.75 * sqrt(aAge));
+        vec3 p = vec3(position.x * grow, position.y, position.z * grow);
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      varying float vAge;
+      void main() {
+        if (vAge >= 1.0) discard;
+        gl_FragColor = vec4(0.82, 0.9, 0.96, (1.0 - vAge) * (1.0 - vAge) * 0.7);
+      }`,
+  })
+}
+
+/** A pressed-down print in the snow: a shadowy blue-grey, fading. */
+function printMaterial(): ShaderMaterial {
+  return new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    vertexShader: /* glsl */ `
+      attribute float aAge;
+      varying float vAge;
+      varying vec2 vUv;
+      void main() {
+        vAge = aAge;
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      varying float vAge;
+      varying vec2 vUv;
+      void main() {
+        if (vAge >= 1.0) discard;
+        float edge = 1.0 - smoothstep(0.3, 0.5, length(vUv - 0.5));
+        gl_FragColor = vec4(0.36, 0.42, 0.52, edge * 0.55 * (1.0 - vAge * vAge));
+      }`,
+  })
+}
+
+/** A boot print: a sole and a heel, lying flat, toe towards +z. */
+function footprintGeometry(): BufferGeometry {
+  const sole = new CircleGeometry(0.5, 12)
+  sole.scale(0.15, 0.24, 1).translate(0, 0.06, 0)
+  const heel = new CircleGeometry(0.5, 10)
+  heel.scale(0.13, 0.12, 1).translate(0, -0.13, 0)
+  const g = mergeGeometries([sole, heel])!
+  return g.rotateX(-Math.PI / 2).rotateY(Math.PI)
 }
