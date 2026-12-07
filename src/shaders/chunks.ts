@@ -75,6 +75,8 @@ vec3 torchLight(vec3 worldPos, vec3 normal) {
     vec4 t = uTorch[i];
     if (t.w < 0.5) continue;
     vec2 d = worldPos.xz - t.xy;
+    // Out of reach: skip the rest (most of the screen, for most beams).
+    if (dot(d, d) > 100.0) continue;
     float dist = length(d) + 0.0001;
     vec2 dir = vec2(sin(t.z), cos(t.z));
     float along = dot(d / dist, dir);

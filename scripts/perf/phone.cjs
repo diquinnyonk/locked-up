@@ -21,6 +21,8 @@ const SCENES = {
   canteen: `S.at(12 * 60 + 5); S.put(80, 46)`,
   yard: `S.at(13 * 60 + 40); S.put(80, 98)`,
   landing: `S.at(8 * 60 + 2); S.put(40, 30)`,
+  // After lights out: officers' torches lighting the corridor.
+  night: `S.at(23 * 60 + 30); S.put(79, 34)`,
 }
 
 ;(async () => {
