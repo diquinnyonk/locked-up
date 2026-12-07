@@ -1050,6 +1050,7 @@ export class Game implements World {
     // Movement.
     const mv = this.seated ? { x: 0, z: 0 } : input.move
     p.running = input.running && !p.sneaking
+    p.body.sneak = p.sneaking && !p.inVent
     const speed = p.inVent ? CRAWL_SPEED * (input.running ? 1.4 : p.sneaking ? 0.6 : 1) : p.running ? RUN_SPEED : p.sneaking ? SNEAK_SPEED : PLAYER_SPEED
     const dx = mv.x * speed * delta
     const dz = mv.z * speed * delta

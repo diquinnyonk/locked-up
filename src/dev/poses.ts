@@ -34,6 +34,8 @@ const all: Spec[] = [
   { pose: 'stand', speed: 0, label: 'idle', style: { tuft: true } },
   { pose: 'walk', speed: 2.2, label: 'walk', style: { beard: true, hair: HEX.hairBlack } },
   { pose: 'walk', speed: 5.4, label: 'run' },
+  { pose: 'walk', speed: 1.3, label: 'sneak', style: { sneak: true } },
+  { pose: 'stand', speed: 0, label: 'crouch', style: { sneak: true } },
   { pose: 'fight', speed: 0, label: 'fight', style: { top: HEX.prisonMaroon, tache: true, hair: HEX.hairRed } },
   { pose: 'sit', speed: 0, label: 'sit', seat: true },
   { pose: 'crawl', speed: 1.4, label: 'crawl' },

@@ -82,6 +82,8 @@ export interface Body {
   stride: number
   /** Saying something right now: the mouth moves. */
   talking?: boolean
+  /** Creeping: knees bent, bent low, eyes up. */
+  sneak?: boolean
   /** A blow just landed: how hard (0..1), and where from. The renderer
    *  takes it (and sets it back to 0) and makes them flinch. */
   hit?: number

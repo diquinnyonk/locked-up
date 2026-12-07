@@ -599,6 +599,8 @@ export class Person {
   private flinch = 0
   private flinchVel = 0
   private readonly flinchAxis = new Vector3(1, 0, 0)
+  /** How far into a crouch they are (0 upright, 1 creeping), eased. */
+  private crouch = 0
   /** How hard a foot landed since People last asked (0: none). */
   footfall = 0
   /** The fight's current move, and when it began. */
@@ -866,6 +868,9 @@ export class Person {
     if (b.pose === 'crawl') this.crawl(b)
     else if (b.pose === 'sleep') this.sleep(b)
     else this.gaze(b, dt)
+    const creeping = !!b.sneak && (b.pose === 'walk' || b.pose === 'stand')
+    this.crouch += ((creeping ? 1 : 0) - this.crouch) * (dt <= 0 ? 1 : 1 - Math.exp(-dt * 7))
+    if (this.crouch > 0.003) this.creep(this.crouch)
     if (this.flinch !== 0 && b.pose !== 'down' && b.pose !== 'sleep') {
       this.turn('hips', this.flinchAxis, this.flinch * 0.25)
       this.turn('chest', this.flinchAxis, this.flinch * 0.6)
@@ -957,6 +962,31 @@ export class Person {
     this.turn('chest', AXIS_Y, this.headYaw * 0.3)
     this.turn('head', AXIS_Y, this.headYaw * 0.7)
     this.turn('head', AXIS_X, this.headPitch)
+  }
+
+  /**
+   * Creeping: the knees bend and the hips drop, the back hunches forward,
+   * the head comes up to keep looking ahead, and the arms come in and
+   * forward, ready. Laid over the walk, so the legs still step; the body is
+   * then lowered until the lower foot is back on the floor.
+   */
+  private creep(k: number): void {
+    const footY = () => Math.min(this.boneWorld('foot_l').y, this.boneWorld('foot_r').y)
+    const before = footY()
+    this.turn('upperleg_l', AXIS_X, -0.75 * k)
+    this.turn('upperleg_r', AXIS_X, -0.75 * k)
+    this.turn('lowerleg_l', AXIS_X, 1.05 * k)
+    this.turn('lowerleg_r', AXIS_X, 1.05 * k)
+    this.turn('foot_l', AXIS_X, -0.3 * k)
+    this.turn('foot_r', AXIS_X, -0.3 * k)
+    this.turn('spine', AXIS_X, 0.28 * k)
+    this.turn('chest', AXIS_X, 0.18 * k)
+    this.turn('head', AXIS_X, -0.36 * k)
+    this.turn('upperarm_l', AXIS_X, -0.35 * k)
+    this.turn('upperarm_r', AXIS_X, -0.35 * k)
+    this.turn('lowerarm_l', AXIS_X, -0.5 * k)
+    this.turn('lowerarm_r', AXIS_X, -0.5 * k)
+    this.root.position.y -= footY() - before
   }
 
   /**
