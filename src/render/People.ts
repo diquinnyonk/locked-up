@@ -735,7 +735,8 @@ export class Person {
       const clip = b.poseTime < attack.len ? attack.clip : 'Unarmed_Idle'
       const fresh = clip !== this.move
       this.move = clip
-      this.fade = 0.08
+      // Squaring up from a run takes a moment longer than one swing to the next.
+      this.fade = this.fightFor < 0.3 ? 0.14 : 0.08
       this.ask(clip, 1, { restart: fresh && clip !== 'Unarmed_Idle', timeScale: clip === 'Unarmed_Idle' ? 1 : attack.rate * 1.15 })
       return
     }
@@ -750,7 +751,7 @@ export class Person {
     }
     const fresh = move.clip !== this.move
     this.move = move.clip
-    this.fade = 0.12
+    this.fade = this.fightFor < 0.35 ? 0.3 : 0.12
     this.ask(move.clip, 1, { restart: fresh && move.clip !== 'Unarmed_Idle', timeScale: move.rate })
   }
 
@@ -856,6 +857,8 @@ export class Person {
   private owed = 0
 
   /** Facing while down and getting up; seconds of getting up left. */
+  /** Seconds they have been fighting, to ease into it. */
+  private fightFor = 0
   private fallYaw = 0
   private rising = 0
   private risingFresh = false
@@ -965,6 +968,7 @@ export class Person {
     this.posed.clear()
     this.choose(b)
     const dt = this.owed
+    this.fightFor = b.pose === 'fight' ? this.fightFor + dt : 0
     this.blend(dt)
     this.mixer.update(dt)
     this.owed = 0

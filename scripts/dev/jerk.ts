@@ -10,6 +10,11 @@
 import { Quaternion } from 'three'
 import { makeBody, type Pose } from '../../src/render/Crowd'
 import { Person } from '../../src/render/People'
+import { mulberry32 } from '../../src/core/random'
+
+// The same little differences every run (idle phase, tempo, blinks), so two
+// runs can be compared: cosmetic randomness draws from Math.random.
+Math.random = mulberry32(7)
 
 const p = new Person()
 const b = makeBody({})
@@ -31,6 +36,9 @@ const script: Step[] = [
   { until: 12, speed: 1.5, yaw: Math.PI },
   { until: 13, speed: 0, pose: 'phone' },
   { until: 14, speed: 2.2, pose: 'cuffed' },
+  { until: 14.6, speed: 0 },
+  { until: 16.5, speed: 0, pose: 'down' }, // knocked down
+  { until: 18.5, speed: 0 }, // and up again
 ]
 const hist: Map<string, Quaternion>[] = []
 const q = new Quaternion()
@@ -38,7 +46,7 @@ const mid = new Quaternion()
 const kinks: { t: number; bone: string; d: number; pose: string }[] = []
 let t = 0
 const poses: string[] = []
-for (; t < 14; t += dt) {
+for (; t < 18.5; t += dt) {
   const s = script.find((x) => t < x.until)!
   // Speed eases as the game's own movement does.
   b.speed += (s.speed - b.speed) * Math.min(1, dt * 10)

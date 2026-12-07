@@ -342,6 +342,7 @@ export class Dynamic {
     }
     this.splashes!.update(delta, 0.38)
     this.puffs?.update(delta)
+    for (const pool of this.kicks.values()) pool.update(delta)
     this.prints!.update(delta, 45)
     this.rain.visible = kind === 'rain'
     this.snow!.visible = kind === 'snow'
@@ -411,6 +412,29 @@ export class Dynamic {
   private puffs: Puffs | null = null
   private sparks: Puffs | null = null
   private knocks: Puffs | null = null
+
+  private kicks = new Map<PuffStyle, Puffs>()
+
+  /** A running foot comes down on open ground: a scuff of dust, a kick of
+   *  snow, or (on wet ground) a few drops thrown up behind. */
+  kick(x: number, z: number, yaw: number, strength: number, ground: 'dust' | 'snow' | 'wet'): void {
+    const style = ground === 'snow' ? POWDER : ground === 'wet' ? DROPS : DUST
+    let pool = this.kicks.get(style)
+    if (!pool) {
+      pool = new Puffs(90, style)
+      this.kicks.set(style, pool)
+      this.group.add(pool.points)
+    }
+    const bx = -Math.sin(yaw)
+    const bz = -Math.cos(yaw)
+    const n = ground === 'wet' ? 4 : 3
+    for (let k = 0; k < n; k++) {
+      const v = (0.3 + cosmetic() * 0.6) * strength
+      const side = (cosmetic() - 0.5) * 0.8
+      const up = ground === 'wet' ? 1.2 + cosmetic() * 0.8 : 0.15 + cosmetic() * 0.2
+      pool.add(x + (cosmetic() - 0.5) * 0.15, 0.06, z + (cosmetic() - 0.5) * 0.15, (bx + bz * side) * v, up, (bz - bx * side) * v)
+    }
+  }
 
   /** Flash and sparks run on real time: they play out through hit-stop. */
   updateEffects(delta: number): void {
@@ -861,6 +885,9 @@ interface PuffStyle {
 
 const BREATH: PuffStyle = { life: 1.5, from: 0.08, to: 0.5, colour: [0.94, 0.96, 1.0], alpha: 0.6, drag: 1.4, rise: 0.06 }
 const SPARK: PuffStyle = { life: 0.28, from: 0.24, to: 0.04, colour: [1.0, 0.86, 0.45], alpha: 1, drag: 6, rise: 0, onTop: true }
+const DUST: PuffStyle = { life: 0.8, from: 0.12, to: 0.55, colour: [0.72, 0.66, 0.58], alpha: 0.45, drag: 3, rise: 0.15 }
+const POWDER: PuffStyle = { life: 0.6, from: 0.1, to: 0.4, colour: [0.95, 0.97, 1.0], alpha: 0.55, drag: 4, rise: 0.05 }
+const DROPS: PuffStyle = { life: 0.3, from: 0.07, to: 0.03, colour: [0.78, 0.86, 0.94], alpha: 0.8, drag: 1, rise: -3 }
 const KNOCK: PuffStyle = { life: 0.18, from: 0.3, to: 1.3, colour: [1.0, 0.93, 0.7], alpha: 0.8, drag: 0, rise: 0, onTop: true }
 
 /**

@@ -83,6 +83,12 @@ try {
       const left = !leftFoot.get(b)
       leftFoot.set(b, left)
       game.dynamic.footstep(b.x, b.z, b.yaw, left)
+      // Running kicks up what is underfoot.
+      if (strength > 0.7 && !b.sneak) {
+        // Dust off the yard's tarmac only, not the grass outside.
+        const ground = game.snowLying > 0.5 ? 'snow' : game.wetness > 0.4 ? 'wet' : out === 'yard' ? 'dust' : null
+        if (ground) game.dynamic.kick(b.x, b.z, b.yaw, strength, ground)
+      }
     }
     const me = game.player.body
     const d = i === 0 ? 0 : Math.hypot(b.x - me.x, b.z - me.z)
