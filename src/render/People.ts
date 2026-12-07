@@ -864,6 +864,7 @@ export class Person {
     this.mixer.update(dt)
     this.owed = 0
     if (b.pose === 'crawl') this.crawl(b)
+    else if (b.pose === 'sleep') this.sleep(b)
     else this.gaze(b, dt)
     if (this.flinch !== 0 && b.pose !== 'down' && b.pose !== 'sleep') {
       this.turn('hips', this.flinchAxis, this.flinch * 0.25)
@@ -956,6 +957,24 @@ export class Person {
     this.turn('chest', AXIS_Y, this.headYaw * 0.3)
     this.turn('head', AXIS_Y, this.headYaw * 0.7)
     this.turn('head', AXIS_X, this.headPitch)
+  }
+
+  /**
+   * Asleep: slow, deep breaths (about one every four seconds, each a little
+   * different), the chest rising and the head rolling with them, and now
+   * and then a stir, a shrug of the shoulders and a turn of the head.
+   */
+  private sleep(b: Body): void {
+    const t = b.poseTime * this.tempo * 0.95 + this.glance
+    const breath = Math.sin(t * 1.55) * (0.8 + 0.2 * Math.sin(t * 0.31))
+    // A stir: a short, eased bump every half minute or so.
+    const cycle = (t * 0.035) % 1
+    const stir = cycle < 0.06 ? Math.sin((cycle / 0.06) * Math.PI) : 0
+    this.turn('chest', AXIS_X, -breath * 0.035 - stir * 0.08)
+    this.turn('head', AXIS_X, breath * 0.03)
+    this.turn('head', AXIS_Z, stir * 0.25 * Math.sign(Math.sin(this.glance)))
+    this.turn('upperarm_l', AXIS_X, breath * 0.03)
+    this.turn('upperarm_r', AXIS_X, breath * 0.03)
   }
 
   /** Hands and knees: there is no crawl in the pack, so it is posed onto
@@ -1065,7 +1084,7 @@ export class People {
       let l = (0.62 + stride * 0.3) * b.height
       if (lying) l = 1.7 * b.height
       if (b.pose === 'crawl') l = 1.2 * b.height
-      const along = lying ? (b.pose === 'sleep' ? -0.5 : 0.35) * b.height : 0
+      const along = lying ? (b.pose === 'sleep' ? -1.0 : 0.35) * b.height : 0
       tmpQ.setFromAxisAngle(AXIS_Y, b.yaw)
       m4.compose(
         tmpV.set(b.x + Math.sin(b.yaw) * along + 0.06, b.y + 0.025, b.z + Math.cos(b.yaw) * along + 0.08),
