@@ -67,6 +67,15 @@ try {
     const zone = game.grid.zone(Math.floor(b.x / 2), Math.floor(b.z / 2))
     if (zone === 'yard' || zone === 'outside') game.dynamic.breathe(at.x, at.y, at.z, yaw)
   }
+  // A blow lands: a flash and sparks at the chest, and (when the player is
+  // in it) the world stops dead for a few frames, so it lands with weight.
+  people.onImpact = (i, b, strength, chest) => {
+    if (!started) return
+    const me = game.player.body
+    game.dynamic.impact(chest.x, chest.y, chest.z, b.x - (b.hitFromX ?? b.x), b.z - (b.hitFromZ ?? b.z), strength)
+    const near = i === 0 || Math.hypot((b.hitFromX ?? 0) - me.x, (b.hitFromZ ?? 0) - me.z) < 0.5
+    if (near) hitStop = Math.max(hitStop, 0.045 + strength * 0.05)
+  }
   people.onStep = (i, b, strength) => {
     if (!started || game.player.inVent) return
     const out = game.grid.zone(Math.floor(b.x / 2), Math.floor(b.z / 2))
@@ -87,6 +96,7 @@ try {
 }
 game.input.enabled = false
 let started = false
+let hitStop = 0
 
 const form = document.getElementById('name-form') as HTMLFormElement
 const nameInput = document.getElementById('name') as HTMLInputElement
@@ -309,7 +319,16 @@ engine.onUpdate((delta) => {
     if (game.input.take('map')) ui.toggleMap()
   }
 
-  if (!ui.paused) game.update(started ? delta : delta * 0.5)
+  // Hit-stop: a few frames of near standstill as a blow lands.
+  let step = started ? delta : delta * 0.5
+  if (hitStop > 0) {
+    hitStop -= delta
+    step *= 0.06
+  }
+  if (!ui.paused) {
+    game.update(step)
+    game.dynamic.updateEffects(delta)
+  }
 
   // Autosave every twenty seconds when things are quiet; a finished
   // sentence leaves nothing to carry on.

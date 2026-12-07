@@ -766,7 +766,9 @@ export class Person {
     }
     b.poseTime += delta
     // A blow: kick the flinch spring, bending away from whoever threw it.
-    if (b.hit) {
+    if (b.hit && (b.hitDelay ?? 0) > 0) b.hitDelay! -= delta
+    else if (b.hit) {
+      this.impact = b.hit
       const dx = b.x - (b.hitFromX ?? b.x)
       const dz = b.z - (b.hitFromZ ?? b.z - 1)
       const d = Math.hypot(dx, dz) || 1
@@ -951,6 +953,16 @@ export class Person {
     const was = this.seen
     this.seen = seen
     if (seen && !was && b.visible) this.pose(b)
+  }
+
+  /** A blow just landed on them, this hard (cleared once reported). */
+  impact = 0
+
+  /** Their chest, in the world. */
+  chestAt(out: Vector3): Vector3 {
+    const bone = this.bones[BONE_INDEX.get(boneName('chest'))!]
+    bone.updateWorldMatrix(true, false)
+    return bone.getWorldPosition(out)
   }
 
   private breathIn = cosmetic() * 3
@@ -1301,6 +1313,8 @@ export class People {
   private frame = 0
   /** A foot landed: who, and how hard (0..1, a stroll to a sprint). */
   onStep: ((index: number, body: Body, strength: number) => void) | null = null
+  /** A blow landed on them: how hard (0..1) and where their chest is. */
+  onImpact: ((index: number, body: Body, strength: number, chest: Vector3) => void) | null = null
   /** They breathed out: where their mouth is, and which way they face. */
   onBreath: ((index: number, body: Body, mouth: Vector3, yaw: number) => void) | null = null
 
@@ -1345,6 +1359,10 @@ export class People {
       if (p.footfall > 0) {
         if (p.seen && this.onStep) this.onStep(i, b, p.footfall)
         p.footfall = 0
+      }
+      if (p.impact > 0) {
+        if (p.seen && b.visible && this.onImpact) this.onImpact(i, b, p.impact, p.chestAt(tmpV))
+        p.impact = 0
       }
       if (p.exhale) {
         if (p.seen && b.visible && this.onBreath) this.onBreath(i, b, p.mouthAt(tmpV), p.faceYaw)

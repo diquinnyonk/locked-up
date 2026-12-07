@@ -398,7 +398,7 @@ export class Dynamic {
    *  forward, rises, swells and thins away in a second and a half. */
   breathe(x: number, y: number, z: number, yaw: number): void {
     if (!this.puffs) {
-      this.puffs = new Puffs(240)
+      this.puffs = new Puffs(240, BREATH)
       this.group.add(this.puffs.points)
     }
     const fx = Math.sin(yaw)
@@ -409,6 +409,38 @@ export class Dynamic {
     }
   }
   private puffs: Puffs | null = null
+  private sparks: Puffs | null = null
+  private knocks: Puffs | null = null
+
+  /** Flash and sparks run on real time: they play out through hit-stop. */
+  updateEffects(delta: number): void {
+    this.sparks?.update(delta)
+    this.knocks?.update(delta)
+  }
+
+  /** A blow lands at (x, y, z), thrown from the direction (fx, fz): a white
+   *  flash that swells and is gone, and sparks flying on through. */
+  impact(x: number, y: number, z: number, fx: number, fz: number, strength: number): void {
+    if (!this.sparks) {
+      this.sparks = new Puffs(96, SPARK)
+      this.knocks = new Puffs(12, KNOCK)
+      this.group.add(this.sparks.points, this.knocks.points)
+    }
+    const d = Math.hypot(fx, fz) || 1
+    fx /= d
+    fz /= d
+    // Up at head height, where the camera above can see it past the heads.
+    this.knocks!.add(x - fx * 0.35, y + 0.55, z - fz * 0.35, 0, 0, 0)
+    const n = 6 + Math.round(strength * 6)
+    for (let k = 0; k < n; k++) {
+      // A cone along the blow, opening out.
+      const spread = (cosmetic() - 0.5) * 2.2
+      const c = Math.cos(spread)
+      const sn = Math.sin(spread)
+      const v = 2.5 + cosmetic() * 3 * (0.6 + strength)
+      this.sparks.add(x - fx * 0.35, y + 0.55 + (cosmetic() - 0.3) * 0.25, z - fz * 0.35, (fx * c - fz * sn) * v, (cosmetic() - 0.2) * 2.2, (fz * c + fx * sn) * v)
+    }
+  }
 
   /** A footstep outdoors: in snow it leaves a print (left or right of where
    *  they walk), which fades over the best part of a minute. */
@@ -811,9 +843,30 @@ function footprintGeometry(): BufferGeometry {
   return g.rotateX(-Math.PI / 2).rotateY(Math.PI)
 }
 
+/** How a kind of puff looks and moves. */
+interface PuffStyle {
+  /** Seconds it lasts. */
+  life: number
+  /** Across, in world units, when new and when gone. */
+  from: number
+  to: number
+  colour: [number, number, number]
+  alpha: number
+  /** How fast the air slows it (per second), and how fast it rises. */
+  drag: number
+  rise: number
+  /** Drawn over everything, as a flash is: it must read from above. */
+  onTop?: boolean
+}
+
+const BREATH: PuffStyle = { life: 1.5, from: 0.08, to: 0.5, colour: [0.94, 0.96, 1.0], alpha: 0.6, drag: 1.4, rise: 0.06 }
+const SPARK: PuffStyle = { life: 0.28, from: 0.24, to: 0.04, colour: [1.0, 0.86, 0.45], alpha: 1, drag: 6, rise: 0, onTop: true }
+const KNOCK: PuffStyle = { life: 0.18, from: 0.3, to: 1.3, colour: [1.0, 0.93, 0.7], alpha: 0.8, drag: 0, rise: 0, onTop: true }
+
 /**
- * Breath on the cold air: soft round puffs, each with a velocity that the
- * air slows, rising a little, growing as it spreads and fading out.
+ * Soft round puffs: breath on the cold air, the sparks and flash of a blow.
+ * Each has a velocity that the air slows, rising a little, changing size
+ * as it goes and fading out.
  */
 class Puffs {
   readonly points: Points
@@ -823,26 +876,30 @@ class Puffs {
   private next = 0
   private live = 0
 
-  constructor(private readonly count: number) {
+  constructor(
+    private readonly count: number,
+    private readonly style: PuffStyle,
+  ) {
     const g = new BufferGeometry()
     this.pos = new BufferAttribute(new Float32Array(count * 3).fill(-100), 3)
     this.age = new BufferAttribute(new Float32Array(count).fill(1), 1)
     g.setAttribute('position', this.pos)
     g.setAttribute('aAge', this.age)
     this.vel = new Float32Array(count * 3)
-    this.points = new Points(g, puffMaterial())
+    this.points = new Points(g, puffMaterial(style))
     this.points.frustumCulled = false
     this.points.visible = false
+    this.points.renderOrder = style.onTop ? 10 : 3
   }
 
   /** delay: seconds before it shows (a breath comes out over a moment). */
-  add(x: number, y: number, z: number, vx: number, vy: number, vz: number, delay: number): void {
+  add(x: number, y: number, z: number, vx: number, vy: number, vz: number, delay = 0): void {
     const i = this.next
     this.next = (i + 1) % this.count
     this.pos.setXYZ(i, x, y, z)
     this.vel.set([vx, vy, vz], i * 3)
-    this.age.setX(i, -delay / 1.5)
-    this.live = 1.6
+    this.age.setX(i, -delay / this.style.life)
+    this.live = this.style.life + delay + 0.1
     this.points.visible = true
   }
 
@@ -851,16 +908,17 @@ class Puffs {
     this.live -= delta
     const p = this.pos.array as Float32Array
     const a = this.age.array as Float32Array
-    const drag = Math.exp(-delta * 1.4)
+    const drag = Math.exp(-delta * this.style.drag)
+    const life = this.style.life
     for (let i = 0; i < this.count; i++) {
       if (a[i] >= 1) continue
-      a[i] = Math.min(1, a[i] + delta / 1.5)
+      a[i] = Math.min(1, a[i] + delta / life)
       if (a[i] < 0) continue
       for (let k = 0; k < 3; k++) {
         p[i * 3 + k] += this.vel[i * 3 + k] * delta
         this.vel[i * 3 + k] *= drag
       }
-      p[i * 3 + 1] += 0.06 * delta
+      p[i * 3 + 1] += this.style.rise * delta
     }
     this.pos.needsUpdate = true
     this.age.needsUpdate = true
@@ -868,17 +926,19 @@ class Puffs {
   }
 }
 
-function puffMaterial(): ShaderMaterial {
+function puffMaterial(style: PuffStyle): ShaderMaterial {
+  const f = (v: number) => v.toFixed(3)
   return new ShaderMaterial({
     transparent: true,
     depthWrite: false,
+    depthTest: !style.onTop,
     vertexShader: /* glsl */ `
       attribute float aAge;
       varying float vAge;
       void main() {
         vAge = aAge;
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        float across = 0.08 + 0.42 * sqrt(max(aAge, 0.0));
+        float across = mix(${f(style.from)}, ${f(style.to)}, sqrt(max(aAge, 0.0)));
         gl_PointSize = aAge < 0.0 || aAge >= 1.0 ? 0.0 : across * projectionMatrix[1][1] * 500.0 / -mv.z;
         gl_Position = projectionMatrix * mv;
       }`,
@@ -887,8 +947,8 @@ function puffMaterial(): ShaderMaterial {
       void main() {
         float r = length(gl_PointCoord - 0.5) * 2.0;
         if (r > 1.0 || vAge < 0.0) discard;
-        float fade = smoothstep(0.0, 0.12, vAge) * (1.0 - vAge) * (1.0 - vAge);
-        gl_FragColor = vec4(0.94, 0.96, 1.0, (1.0 - r * r) * fade * 0.6);
+        float fade = smoothstep(0.0, 0.08, vAge) * (1.0 - vAge) * (1.0 - vAge);
+        gl_FragColor = vec4(${style.colour.map(f).join(', ')}, (1.0 - r * r) * fade * ${f(style.alpha)});
       }`,
   })
 }

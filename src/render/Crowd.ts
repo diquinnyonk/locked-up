@@ -89,11 +89,15 @@ export interface Body {
   hit?: number
   hitFromX?: number
   hitFromZ?: number
+  /** Seconds until a blow already thrown lands. */
+  hitDelay?: number
 }
 
 /** Marks a blow on someone, from someone, for the renderer to show. */
-export function strike(b: Body, from: { x: number; z: number }, strength: number): void {
+export function strike(b: Body, from: { x: number; z: number }, strength: number, delay = 0): void {
   b.hit = Math.min(1, (b.hit ?? 0) + strength)
+  // A swing lands a moment after it starts: the flinch waits for it.
+  b.hitDelay = Math.max(b.hitDelay ?? 0, delay)
   b.hitFromX = from.x
   b.hitFromZ = from.z
 }
