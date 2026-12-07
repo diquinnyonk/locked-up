@@ -744,7 +744,66 @@ export class Ui implements UiPort {
     }
 
     this.drawBubbles(g, camera)
+    this.drawAlerts(g, camera)
     this.drawMinimap(g)
+  }
+
+  private readonly alertPool: { el: HTMLDivElement; at: string; fill: number; state: string }[] = []
+
+  /**
+   * Above each officer who has started to notice you: a ring that fills as
+   * their suspicion builds, with a question mark, which turns to a red
+   * exclamation mark with a pop when they come for you. Story and Normal
+   * only: Hard has no sight guide, and this would be one.
+   */
+  private drawAlerts(g: Game, camera: Camera): void {
+    const v = new Vector3()
+    const { w, h } = this.screen
+    const me = g.player.body
+    let i = 0
+    if (!g.hard && !g.over && !g.talkingTo)
+      for (const guard of g.guards) {
+        const s = guard.chasing ? 1 : guard.suspicion
+        if (s < 0.04 || guard.ko > 0 || !guard.body.visible) continue
+        if (Math.hypot(guard.body.x - me.x, guard.body.z - me.z) > 32) continue
+        // Beside the head, clear of any speech bubble above it.
+        v.set(guard.body.x, guard.body.y + 1.75 * guard.body.height, guard.body.z).project(camera)
+        if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) continue
+        let a = this.alertPool[i]
+        if (!a) {
+          const el = document.createElement('div')
+          el.className = 'alert'
+          el.innerHTML = '<span></span>'
+          this.bubbles.append(el)
+          a = { el, at: '', fill: -1, state: '' }
+          this.alertPool.push(a)
+        }
+        const t = `translate(${Math.round(((v.x + 1) / 2) * w) + 30}px, ${Math.round(((1 - v.y) / 2) * h)}px) translate(0, -50%)`
+        if (a.at !== t) {
+          if (a.at === '') a.el.style.display = 'grid'
+          a.el.style.transform = t
+          a.at = t
+        }
+        const fill = Math.round(s * 40) / 40
+        if (a.fill !== fill) {
+          a.el.style.setProperty('--fill', `${fill * 360}deg`)
+          a.fill = fill
+        }
+        const state = guard.chasing ? 'hunt' : s > 0.66 ? 'sure' : 'unsure'
+        if (a.state !== state) {
+          a.el.dataset.state = state
+          ;(a.el.firstChild as HTMLElement).textContent = guard.chasing ? '!' : '?'
+          a.state = state
+        }
+        i++
+      }
+    for (; i < this.alertPool.length; i++) {
+      const a = this.alertPool[i]
+      if (a.at === '') continue
+      a.el.style.display = 'none'
+      a.at = ''
+      a.state = ''
+    }
   }
 
   private readonly bubblePool: HTMLDivElement[] = []

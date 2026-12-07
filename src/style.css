@@ -1755,3 +1755,55 @@ body.daily #daily-btn { display: none; }
 body:not(.daily) #daily-back { display: none; }
 #daily-back { justify-self: start; }
 #jobs .daily b { color: var(--ink); }
+
+/* An officer noticing you: a ring filling round a question mark, which
+   becomes a red exclamation mark, with a pop, when they give chase. */
+.alert {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 30px;
+  height: 30px;
+  display: none;
+  place-items: center;
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    radial-gradient(circle, var(--paper) 0 56%, transparent 57%),
+    conic-gradient(var(--alert-colour, #e8b33c) var(--fill, 0deg), rgba(20, 24, 28, 0.35) 0);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  transition: background-color 0.2s;
+}
+.alert span {
+  font-family: Rokkitt, serif;
+  font-weight: 800;
+  font-size: 19px;
+  line-height: 1;
+  color: #2a2f35;
+}
+.alert[data-state='sure'] {
+  --alert-colour: #f08a24;
+  animation: alert-nudge 0.5s ease-out;
+}
+.alert[data-state='hunt'] {
+  --alert-colour: #d8322b;
+  background: #d8322b;
+  animation: alert-pop 0.38s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.alert[data-state='hunt'] span {
+  color: #fff;
+  font-size: 21px;
+}
+@keyframes alert-pop {
+  0% { scale: 0.3; }
+  60% { scale: 1.35; }
+  100% { scale: 1; }
+}
+@keyframes alert-nudge {
+  0% { scale: 1; }
+  40% { scale: 1.18; }
+  100% { scale: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .alert { animation: none !important; }
+}
