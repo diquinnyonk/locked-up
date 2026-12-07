@@ -82,6 +82,8 @@ export interface Body {
   stride: number
   /** Saying something right now: the mouth moves. */
   talking?: boolean
+  /** Sat at a meal: spoon to mouth, chewing. */
+  eating?: boolean
   /** Creeping: knees bent, bent low, eyes up. */
   sneak?: boolean
   /** A blow just landed: how hard (0..1), and where from. The renderer

@@ -45,6 +45,7 @@ const all: Spec[] = [
   { pose: 'stand', speed: 0, label: 'visitor', style: { top: HEX.dress, skirt: HEX.dress, hair: HEX.hairBlonde, longHair: true } },
   { pose: 'sleep', speed: 0, label: 'sleep' },
   { pose: 'talk', speed: 0, label: 'talk', style: { talking: true } },
+  { pose: 'sit', speed: 0, label: 'eat', seat: true, style: { eating: true } },
 ]
 const demo = q.get('demo') === 'loco' || q.get('demo') === 'getup'
 // `?demo=getup`: one person punched from the front and behind in turn,

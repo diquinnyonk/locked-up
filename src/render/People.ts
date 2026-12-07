@@ -411,6 +411,17 @@ function shivGeometry(): BufferGeometry {
   return onBone(mergeGeometries([paint(grip.toNonIndexed(), HEX.plastic), paint(blade.toNonIndexed(), HEX.metal)]), 'handslot.r')
 }
 
+/** A canteen spoon in the right hand: a handle and a shallow bowl. */
+function spoonGeometry(): BufferGeometry {
+  const hand = bindPos('handslot.r')
+  const handle = new BoxGeometry(0.035, 0.02, 0.22)
+  handle.translate(hand.x, hand.y, hand.z + 0.08)
+  const bowl = new SphereGeometry(0.055, 8, 6)
+  bowl.scale(0.8, 0.35, 1.15)
+  bowl.translate(hand.x, hand.y + 0.005, hand.z + 0.22)
+  return onBone(mergeGeometries([paint(handle.toNonIndexed(), HEX.metal), paint(bowl.toNonIndexed(), HEX.metal)]), 'handslot.r')
+}
+
 /**
  * Where the mouth goes on each head, in bind space: under the nose, on the
  * surface of the face (found from the head's own vertices, so a beard puts
@@ -438,6 +449,7 @@ const MOUTH = (() => {
 
 const ACCESSORY = {
   shiv: shivGeometry(),
+  spoon: spoonGeometry(),
   cap: capGeometry(),
   uniform: uniformGeometry(),
   clergy: clergyGeometry(),
@@ -565,6 +577,7 @@ export class Person {
     }
     this.extras = {
       shiv: extra(ACCESSORY.shiv, 'handslot.r'),
+      spoon: extra(ACCESSORY.spoon, 'handslot.r'),
       cap: extra(ACCESSORY.cap, 'head'),
       uniform: extra(ACCESSORY.uniform, 'chest'),
       clergy: extra(ACCESSORY.clergy, 'chest'),
@@ -761,6 +774,7 @@ export class Person {
   update(b: Body, delta: number, animate = true): void {
     this.root.visible = b.visible
     this.extras.shiv.visible = b.shiv
+    this.extras.spoon.visible = !b.shiv && b.pose === 'sit' && !!b.eating
     if (!b.visible) return
     this.talk(b, delta)
     this.blink(b, delta)
@@ -979,6 +993,7 @@ export class Person {
     else if (b.pose === 'sleep') this.sleep(b)
     else this.gaze(b, dt)
     this.gesture(b, dt)
+    if (b.pose === 'sit' && b.eating) this.eat(b)
     const creeping = !!b.sneak && (b.pose === 'walk' || b.pose === 'stand')
     this.crouch += ((creeping ? 1 : 0) - this.crouch) * (dt <= 0 ? 1 : 1 - Math.exp(-dt * 7))
     if (this.crouch > 0.003) this.creep(this.crouch)
@@ -1079,6 +1094,10 @@ export class Person {
       const t = this.mouthTime
       const words = Math.sin(t * 2.3) + Math.sin(t * 3.7 + 1.3) * 0.6 > -0.7
       if (words) open = 0.3 + 0.7 * Math.abs(Math.sin(t * 11)) * (0.6 + 0.4 * Math.sin(t * 5.3))
+    }
+    if (this.chewing && b.pose === 'sit' && b.eating && !b.talking) {
+      this.mouthTime += delta
+      open = 0.18 + 0.22 * Math.max(0, Math.sin(this.mouthTime * 9))
     }
     this.mouth.scale.set(1 - open * 0.25, open, 1)
   }
@@ -1192,6 +1211,34 @@ export class Person {
     this.turn('head', AXIS_X, beat * 0.09 * Math.max(this.handR, this.handL))
     this.turn('chest', AXIS_Y, (this.handR - this.handL) * 0.06)
   }
+
+  /**
+   * A meal at the canteen table: scoop, lift the spoon to the mouth (the
+   * head dipping to meet it), a moment, back down; chewing between
+   * mouthfuls. Each at their own pace, with the other forearm on the table.
+   */
+  private eat(b: Body): void {
+    const len = 4.2 / this.tempo
+    const ph = ((b.poseTime + this.glance) % len) / len
+    // 0..1: how far up the spoon is.
+    const up = ph < 0.18 ? 0 : ph < 0.36 ? ease((ph - 0.18) / 0.18) : ph < 0.48 ? 1 : ph < 0.68 ? 1 - ease((ph - 0.48) / 0.2) : 0
+    const scoop = ph < 0.18 ? Math.sin((ph / 0.18) * Math.PI) : 0
+    // The shoulder is about level with the chin: the mouth is reached with
+    // the upper arm raised forward and in, the forearm only a little bent.
+    this.turn('upperarm_r', AXIS_X, -0.15 - 1.1 * up)
+    this.turn('upperarm_r', AXIS_Z, -0.05 + 0.45 * up)
+    this.turn('lowerarm_r', AXIS_X, -0.35 - 0.45 * up + 0.25 * scoop)
+    this.turn('hand_r', AXIS_X, 0.3 * scoop - 0.25 * up)
+    // The other forearm rests on the table.
+    this.turn('upperarm_l', AXIS_X, -0.15)
+    this.turn('lowerarm_l', AXIS_X, -0.4)
+    this.turn('head', AXIS_X, 0.14 * up + 0.06)
+    this.turn('chest', AXIS_X, 0.06 + 0.04 * up)
+    this.chewing = ph > 0.42 && ph < 0.95
+  }
+
+  /** Between mouthfuls the jaw works. */
+  private chewing = false
 
   /**
    * Creeping: the knees bend and the hips drop, the back hunches forward,

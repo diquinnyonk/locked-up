@@ -50,6 +50,8 @@ export interface ActivitySpot {
   pose: Pose
   yaw?: number
   dwell: number
+  /** A meal: they eat while they sit. */
+  eat?: boolean
 }
 
 export class Prisoner extends Agent {
@@ -229,7 +231,7 @@ export class Prisoner extends Agent {
       case 'dinner': {
         const benches = f.benches.filter((b) => b.zone === 'hub')
         const b = benches[Math.floor(rng() * benches.length)]
-        spot = { x: b.x + (rng() - 0.5) * 3.6, z: b.z, pose: 'sit', yaw: b.z > 40 ? Math.PI : 0, dwell: 25 }
+        spot = { x: b.x + (rng() - 0.5) * 3.6, z: b.z, pose: 'sit', yaw: b.z > 40 ? Math.PI : 0, dwell: 25, eat: true }
         break
       }
       case 'work':
@@ -514,9 +516,11 @@ function buildPrisonerTree(world: World): Node<Prisoner> {
     const st = s.goToWorld(spot.x, spot.z, world.clock.period === 'bangUp' ? WALK * 1.6 : WALK, 0.45)
     if (st === 'running') {
       s.body.pose = 'walk'
+      s.body.eating = false
       return 'running'
     }
     s.body.pose = spot.pose
+    s.body.eating = !!spot.eat
     if (spot.yaw != null) s.lookYaw = spot.yaw
     // Watch the player if they are close and up to something.
     if (s.temperament === 'snitch' && (p.dodgy > 0 || p.disguise) && s.distanceTo(p.body.x, p.body.z) < 7 && !s.report && s.grudge + 0.4 + s.reportsMade * 0.15 > world.rng() * 1.2) {
