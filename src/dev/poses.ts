@@ -112,7 +112,7 @@ function bench(b: Body, i: number, time: number): void {
     b.yaw = 0.4
   }
 }
-engine.onUpdate((delta) => {
+function tick(delta: number): void {
   t += delta
   if (demo) {
     const hold = q.get('clock')
@@ -136,6 +136,10 @@ engine.onUpdate((delta) => {
     crowd.update(bodies, 0)
   } else crowd.update(bodies, delta)
   for (const b of bodies) if (b.speed) b.x += 0
+}
+engine.onUpdate((delta) => {
+  tick(delta)
+  if ('cull' in crowd) crowd.cull(bodies, cam)
 })
 engine.start()
 ;(window as unknown as { __ready: boolean }).__ready = true

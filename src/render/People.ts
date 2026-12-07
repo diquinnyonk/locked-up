@@ -1,5 +1,8 @@
 import {
   AnimationClip,
+  InstancedMesh,
+  PlaneGeometry,
+  DynamicDrawUsage,
   type AnimationAction,
   AnimationMixer,
   Bone,
@@ -417,6 +420,8 @@ const qParent = new Quaternion()
 const qDelta = new Quaternion()
 const axisW = new Vector3()
 const m4 = new Matrix4()
+const tmpV = new Vector3()
+const tmpS = new Vector3()
 const AXIS_X = new Vector3(1, 0, 0)
 const AXIS_Z = new Vector3(0, 0, 1)
 const AXIS_Y = new Vector3(0, 1, 0)
@@ -989,10 +994,47 @@ export class Person {
 
 }
 
+/**
+ * A soft contact shadow under each person, so they stand on the floor
+ * rather than hover over it: a dark, cool ellipse fading out at the edge,
+ * nudged away from the sun, stretched along the body when lying down or
+ * crawling, and longer in a stride. All of them are
+ * one instanced draw, kept out of the ink-line pass.
+ */
+function shadowMesh(count: number): InstancedMesh {
+  const g = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
+  const m = new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { uColour: { value: color(HEX.shade).multiplyScalar(0.35) } },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv * 2.0 - 1.0;
+        gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColour;
+      varying vec2 vUv;
+      void main() {
+        float r = length(vUv);
+        float a = (1.0 - smoothstep(0.25, 1.0, r)) * 0.58;
+        if (a < 0.003) discard;
+        gl_FragColor = vec4(uColour, a);
+      }`,
+  })
+  const mesh = new InstancedMesh(g, m, count)
+  mesh.instanceMatrix.setUsage(DynamicDrawUsage)
+  mesh.frustumCulled = false
+  mesh.renderOrder = -1
+  return mesh
+}
+
 /** Same shape as Crowd, so the game can swap one for the other. */
 export class People {
   readonly group = new Object3D()
   private readonly people: Person[] = []
+  private readonly shadows: InstancedMesh
 
   constructor(readonly capacity: number) {
     for (let i = 0; i < capacity; i++) {
@@ -1000,6 +1042,37 @@ export class People {
       this.people.push(p)
       this.group.add(p.root)
     }
+    this.shadows = shadowMesh(capacity)
+    this.group.add(this.shadows)
+  }
+
+  /** Lays each shadow under its person for this frame. */
+  private placeShadows(bodies: Body[], count: number): void {
+    const s = this.shadows
+    for (let i = 0; i < this.capacity; i++) {
+      const b = bodies[i]
+      const p = this.people[i]
+      if (i >= count || !b.visible || !p.seen) {
+        m4.makeScale(0, 0, 0)
+        s.setMatrixAt(i, m4)
+        continue
+      }
+      const lying = b.pose === 'sleep' || b.pose === 'down'
+      const stride = Math.min(1, b.speed / 5)
+      let w = (0.62 + stride * 0.12) * b.height * (0.9 + b.build * 0.1)
+      let l = (0.62 + stride * 0.3) * b.height
+      if (lying) l = 1.7 * b.height
+      if (b.pose === 'crawl') l = 1.2 * b.height
+      const along = lying ? (b.pose === 'sleep' ? -0.5 : 0.35) * b.height : 0
+      tmpQ.setFromAxisAngle(AXIS_Y, b.yaw)
+      m4.compose(
+        tmpV.set(b.x + Math.sin(b.yaw) * along + 0.06, b.y + 0.025, b.z + Math.cos(b.yaw) * along + 0.08),
+        tmpQ,
+        tmpS.set(w, 1, l),
+      )
+      s.setMatrixAt(i, m4)
+    }
+    s.instanceMatrix.needsUpdate = true
   }
 
   paint(index: number, body: Body): void {
@@ -1075,5 +1148,6 @@ export class People {
       this.sphere.radius = 1.8 * b.height
       this.people[i].setSeen(b, this.frustum.intersectsSphere(this.sphere), this.group)
     }
+    this.placeShadows(bodies, count)
   }
 }
