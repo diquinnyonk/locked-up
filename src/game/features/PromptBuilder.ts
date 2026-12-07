@@ -50,7 +50,7 @@ export class PromptBuilder {
       ? () =>
           add('E', `Pick up ${ITEMS[item.id].name}`, () => {
             if (inv.add(item.id)) {
-              this.game.dynamic.removeItem(item)
+              this.game.dynamic.removeItem(item, this.game.player.body)
               this.game.toast(`${ITEMS[item.id].name}: ${ITEMS[item.id].blurb}`, 'neutral')
               if (ITEMS[item.id].contraband) this.game.dodgyTimer = 3
             } else this.game.toast('Your pockets are full. Craft something or drop something (Tab).', 'bad')

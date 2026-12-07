@@ -63,6 +63,10 @@ export class Dynamic {
   private readonly grates = new Map<Grate, { open: Mesh; shut: Mesh; sealed: Mesh }>()
   readonly ducts = new Group()
   readonly items: LooseItem[] = []
+  /** Items on their way into someone's pockets, and how far along. */
+  private readonly flying: { mesh: Mesh; t: number; x: number; y: number; z: number; to: { x: number; y: number; z: number } }[] = []
+  /** Items falling to the floor, with their speed. */
+  private readonly falling = new Map<Mesh, { vy: number; bounced: boolean; squash: number }>()
   private readonly itemGroup = new Group()
   private readonly cones: Mesh[] = []
   private readonly coneGroup = new Group()
@@ -409,16 +413,67 @@ export class Dynamic {
     mesh.position.set(x, 0.01, z)
     mesh.rotation.y = ((Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1) * Math.PI * 2
     mesh.scale.setScalar(1.6)
+    // Dropped from about hip height: it falls, bounces once and settles.
+    mesh.position.y = 0.75
+    this.falling.set(mesh, { vy: 0, bounced: false, squash: 0 })
     this.itemGroup.add(mesh)
     const item = { id, x, z, mesh, zone }
     this.items.push(item)
     return item
   }
 
-  removeItem(item: LooseItem): void {
+  /** Takes an item out of the world; with `into`, it is picked up by
+   *  whoever that is, flying up into their hands rather than vanishing. */
+  removeItem(item: LooseItem, into?: { x: number; y: number; z: number }): void {
     const i = this.items.indexOf(item)
     if (i >= 0) this.items.splice(i, 1)
-    this.itemGroup.remove(item.mesh)
+    this.falling.delete(item.mesh)
+    if (into) {
+      const p = item.mesh.position
+      this.flying.push({ mesh: item.mesh, t: 0, x: p.x, y: p.y, z: p.z, to: into })
+    } else this.itemGroup.remove(item.mesh)
+  }
+
+  /** Falling and flying items, a frame on. */
+  private moveItems(delta: number): void {
+    const dt = Math.min(delta, 1 / 20)
+    for (const [mesh, f] of this.falling) {
+      f.vy -= 9.8 * dt
+      mesh.position.y += f.vy * dt
+      if (mesh.position.y <= 0.01) {
+        mesh.position.y = 0.01
+        if (!f.bounced && f.vy < -1) {
+          f.vy = -f.vy * 0.32
+          f.bounced = true
+          f.squash = 1
+        } else {
+          f.vy = 0
+          if (f.squash <= 0.01) {
+            mesh.scale.setScalar(1.6)
+            this.falling.delete(mesh)
+            continue
+          }
+        }
+      }
+      f.squash = Math.max(0, f.squash - dt * 6)
+      const k = f.squash * 0.3
+      mesh.scale.set(1.6 * (1 + k), 1.6 * (1 - k), 1.6 * (1 + k))
+    }
+    for (let i = this.flying.length - 1; i >= 0; i--) {
+      const f = this.flying[i]
+      f.t += dt / 0.32
+      const k = Math.min(1, f.t)
+      // Lifted quickly, then into the hands, shrinking into the pocket.
+      const e = 1 - (1 - k) * (1 - k)
+      const to = f.to
+      f.mesh.position.set(f.x + (to.x - f.x) * e, f.y + (to.y + 1 - f.y) * e + Math.sin(k * Math.PI) * 0.45, f.z + (to.z - f.z) * e)
+      f.mesh.rotation.y += dt * 9
+      f.mesh.scale.setScalar(1.6 * (1 + 0.25 * Math.sin(k * Math.PI * 0.6)) * (1 - k * k))
+      if (k >= 1) {
+        this.itemGroup.remove(f.mesh)
+        this.flying.splice(i, 1)
+      }
+    }
   }
 
   /**
@@ -465,6 +520,7 @@ export class Dynamic {
 
   update(delta: number, opts: { flag: boolean; car: boolean; smokeAt: { x: number; z: number } | null; flagAt: { x: number; z: number } }): void {
     this.time += delta
+    this.moveItems(delta)
     // Doors have weight. The game moves each door's openness steadily; what
     // is drawn follows it on a spring, so a door gathers speed, swings a
     // touch past fully open and settles, and a door slammed shut hits the
