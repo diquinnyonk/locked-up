@@ -5,6 +5,8 @@
  */
 import { Scene } from 'three'
 import { Game, type UiPort } from '../src/game/Game'
+import { mulberry32 } from '../src/core/random'
+import { STOCK } from '../src/npc/Prisoner'
 import { screenCall } from '../src/game/Phone'
 import { DOOR_STAND, DOOR_WALK, EAST_WALL, MAP_H, MAP_W, PLAYER_CELL, TILE, Tile, tileCentre } from '../src/world/Grid'
 import { PERSONAL_SPACE } from '../src/world/Collision'
@@ -26,6 +28,9 @@ function check(name: string, ok: boolean, detail = ''): void {
 }
 
 let lastTalk: { title: string; line: string; options: { label: string; enabled: boolean; run: () => void }[] } | null = null
+const BASE_SEED = Number(process.env.TEST_SEED ?? 1)
+let prisons = 0
+const testRandom = mulberry32(BASE_SEED ^ 0x5bd1e995)
 function fresh(): { game: Game; log: string[]; g: any } {
   const log: string[] = []
   const ui: UiPort = {
@@ -40,7 +45,14 @@ function fresh(): { game: Game; log: string[]; g: any } {
     closePanels: () => {},
     panelOpen: false,
   }
+  // Every prison is built from a seed. Left to the clock, each run of the
+  // suite played slightly differently and the odd check failed now and
+  // then. Now each test's prison comes from a fixed sequence, so a run is
+  // repeatable; TEST_SEED=n shifts the whole sequence, to try others.
+  const seeded = Game.seedForNext === null
+  if (seeded) Game.seedForNext = (BASE_SEED + 7919 * ++prisons) & 0xffff
   const game = new Game(new Scene(), ui, 'Tester')
+  if (seeded) Game.seedForNext = null
   return { game, log, g: game as any }
 }
 const dt = 1 / 30
@@ -958,7 +970,7 @@ check('phone: "soon" flagged once they learn', !screenCall('see you soon bruv lo
   const guards = () => game.guards.filter((g) => g.reception)
   for (let i = 0; i < 400 && ev.today !== 'intake'; i++) {
     ev.today = 'quiet'
-    ;(game as any).rng = (() => { const r = Math.random; return () => r() })()
+    ;(game as any).rng = testRandom
     ev.newDay()
   }
   check('events: new intake takes two officers off the landings', ev.today === 'intake' && guards().length === 2)
@@ -1519,6 +1531,19 @@ check('phone: "soon" flagged once they learn', !screenCall('see you soon bruv lo
   const { game, log } = fresh()
   const inv = game.player.inventory
   check('lure: fixers sell sleeping pills', game.prisoners.some((pr) => pr.sells.includes('sleepingPills')))
+  {
+    // Every prison, not just this one: someone sells everything on any list.
+    const wanted = new Set(STOCK.flat())
+    const short: string[] = []
+    for (let seed = 0; seed < 40; seed++) {
+      Game.seedForNext = seed * 977
+      const { game: other } = fresh()
+      Game.seedForNext = null
+      const sold = new Set(other.prisoners.flatMap((pr) => pr.sells))
+      for (const item of wanted) if (!sold.has(item)) short.push(`${seed}:${item}`)
+    }
+    check('fixers: every prison has someone selling everything', short.length === 0, short.slice(0, 6).join(' '))
+  }
   inv.add('sausageRoll')
   inv.add('sleepingPills')
   const recipe = (await import('../src/game/Items')).RECIPES.find((r) => r.makes === 'sleepyRoll')!

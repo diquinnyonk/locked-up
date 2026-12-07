@@ -36,7 +36,7 @@ const WALK = 2.2
 const RUN = 4.6
 
 /** What a fixer will sell you, for Greggs vouchers. */
-const STOCK: ItemId[][] = [
+export const STOCK: ItemId[][] = [
   ['razor', 'lighter', 'sleepingPills'],
   ['wire', 'tape'],
   ['battery', 'lighter', 'sleepingPills'],
@@ -61,7 +61,7 @@ export class Prisoner extends Agent {
   /** Which firm, if any, and whether they run it. */
   gang: GangId | null = null
   leader = false
-  readonly sells: ItemId[]
+  sells: ItemId[]
   private readonly tree: Node<Prisoner>
 
   trust = 0.15

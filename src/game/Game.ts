@@ -4,7 +4,7 @@ import { Input } from '../core/Input'
 import { type Body, Crowd, makeBody, seedLooks, strike } from '../render/Crowd'
 import { Guard, type GuardRole } from '../npc/Guard'
 import { ATTEMPTS_PER_ROUND, METHOD_NAMES, type Method, type Mode, PrisonMemory, ROUNDS } from '../npc/Memory'
-import { Prisoner } from '../npc/Prisoner'
+import { Prisoner, STOCK } from '../npc/Prisoner'
 import { GANGS, GANG_IDS, type GangId, gangOfWing } from '../npc/Gangs'
 import type { Lure, Noise, PlayerView, Riot, SickCall, World } from '../npc/World'
 import { buildPrison, type Fixtures } from '../world/Build'
@@ -301,6 +301,21 @@ export class Game implements World {
         this.bodies.push(p.body)
       }
     }
+    // The fixers: one for every stock list, so every prison has someone
+    // selling each thing an escape needs. Their temperaments are rolled, so
+    // a prison could roll too few (about one in four did), or fixers who all
+    // sold the same lists, leaving no sleeping pills, wire or screwdriver
+    // anywhere. Short of fixers, plain lags spread across the wings take it
+    // up; then each fixer, in order, gets the next list.
+    const fixers = this.prisoners.filter((p) => p.temperament === 'fixer')
+    const lags = this.prisoners.filter((p) => p.temperament === 'lag' && !p.isCellmate)
+    const short = Math.max(0, STOCK.length - fixers.length)
+    for (let i = 0; i < short && lags.length; i++) {
+      const p = lags[Math.floor(((i + 0.5) * lags.length) / short)]
+      p.temperament = 'fixer'
+      fixers.push(p)
+    }
+    fixers.sort((a, b) => a.index - b.index).forEach((p, i) => (p.sells = STOCK[i % STOCK.length]))
     // The firms: five of the home gang on every wing, the first of them in
     // charge, and one of their rival's soldiers living among them.
     for (const wing of BLOCKS) {
