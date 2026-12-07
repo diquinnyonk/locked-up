@@ -419,6 +419,7 @@ const axisW = new Vector3()
 const m4 = new Matrix4()
 const AXIS_X = new Vector3(1, 0, 0)
 const AXIS_Z = new Vector3(0, 0, 1)
+const AXIS_Y = new Vector3(0, 1, 0)
 /** Where the clips put the body relative to its spot, per pose: sitting
  *  clips sit behind the root, lying clips lie from feet to head along -z. */
 const SIT_FORWARD = 0.41
@@ -430,6 +431,7 @@ function smooth(a: number, b: number, v: number): number {
   const t = clamp((v - a) / (b - a), 0, 1)
   return t * t * (3 - 2 * t)
 }
+const IDLES = new Set(['Idle', 'Sit_Chair_Idle', 'Lie_Idle', 'Sit_Floor_Idle', 'Unarmed_Idle'])
 const ease = (t: number) => t * t * (3 - 2 * t)
 /** One round of a fight: each move played whole, at its own pace. */
 const FIGHT = [
@@ -462,6 +464,16 @@ export class Person {
   private mouthTime = cosmetic() * 10
   /** In the camera's view as of the last cull; out of it, nothing is posed. */
   seen = true
+  /** Someone worth looking at (the player, or for the player the nearest
+   *  person ahead), set each frame by People; null for no one. */
+  readonly target = new Vector3()
+  hasTarget = false
+  /** The head's turn and nod now, eased, and how much it is looking. */
+  private headYaw = 0
+  private headPitch = 0
+  /** Each person breathes and fidgets at their own pace. */
+  private readonly tempo = 0.88 + cosmetic() * 0.24
+  private readonly glance = cosmetic() * 100
   /** Animation time not yet given to the mixer. */
 
   constructor() {
@@ -597,6 +609,12 @@ export class Person {
     if (opts.restart || !this.running.has(name)) {
       a.reset()
       if (opts.timeScale != null) a.timeScale = opts.timeScale
+      // A crowd standing, sitting or lying about must not breathe in step:
+      // each idle starts somewhere in its cycle, at the person's own tempo.
+      if (IDLES.has(name)) {
+        a.time = cosmetic() * a.getClip().duration
+        a.timeScale = this.tempo
+      }
       a.play()
       this.running.add(name)
     }
@@ -780,10 +798,12 @@ export class Person {
     for (const [bone, q] of this.posed) bone.quaternion.copy(q)
     this.posed.clear()
     this.choose(b)
-    this.blend(this.owed)
-    this.mixer.update(this.owed)
+    const dt = this.owed
+    this.blend(dt)
+    this.mixer.update(dt)
     this.owed = 0
     if (b.pose === 'crawl') this.crawl(b)
+    else this.gaze(b, dt)
   }
 
   /**
@@ -832,6 +852,44 @@ export class Person {
     const bone = this.bones[BONE_INDEX.get(boneName(name))!]
     bone.updateWorldMatrix(true, false)
     return bone.getWorldPosition(new Vector3())
+  }
+
+  /**
+   * Where they look. Someone near and in front of them draws the head round
+   * (and the chest a little with it), up to a natural limit; past it they
+   * would have to turn, so they stop looking. With no one to look at, a
+   * standing person glances about now and then. Eased, so the head never
+   * snaps, and skipped for anyone the clips have busy.
+   */
+  private gaze(b: Body, dt: number): void {
+    const free = b.pose === 'stand' || b.pose === 'walk' || b.pose === 'talk' || b.pose === 'sit' || b.pose === 'cuffed' || b.pose === 'phone'
+    let yaw = 0
+    let pitch = 0
+    if (free && this.hasTarget) {
+      const dx = this.target.x - b.x
+      const dz = this.target.z - b.z
+      let d = Math.atan2(dx, dz) - this.shownYaw
+      d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2
+      if (Math.abs(d) < 1.75) {
+        yaw = clamp(d, -1.15, 1.15)
+        const dist = Math.max(0.6, Math.hypot(dx, dz))
+        pitch = clamp(-(this.target.y - (b.y + 1.5 * b.height)) / dist, -0.35, 0.35)
+      }
+    } else if (free && this.shownSpeed < 0.3) {
+      // Idle glances: long looks one way, then another.
+      const g = b.poseTime * 0.23 * this.tempo + this.glance
+      yaw = (Math.sin(g) + Math.sin(g * 2.31 + 1.7) * 0.5) * 0.32
+      pitch = Math.sin(g * 0.7 + 3) * 0.06
+    }
+    // Running, the head stays with the body.
+    const hold = 1 - smooth(2.5, 5, this.shownSpeed) * 0.8
+    const k = dt <= 0 ? 1 : 1 - Math.exp(-dt * 5)
+    this.headYaw += (yaw * hold - this.headYaw) * k
+    this.headPitch += (pitch * hold - this.headPitch) * k
+    if (Math.abs(this.headYaw) + Math.abs(this.headPitch) < 0.004) return
+    this.turn('chest', AXIS_Y, this.headYaw * 0.3)
+    this.turn('head', AXIS_Y, this.headYaw * 0.7)
+    this.turn('head', AXIS_X, this.headPitch)
   }
 
   /** Hands and knees: there is no crawl in the pack, so it is posed onto
@@ -887,7 +945,32 @@ export class People {
       const b = bodies[i]
       const d = focus ? Math.abs(b.x - focus.x) + Math.abs(b.z - focus.z) : 0
       const every = d > 80 ? 6 : d > 40 ? 3 : 1
-      this.people[i].update(b, delta, every === 1 || (this.frame + i) % every === 0)
+      const p = this.people[i]
+      // Who they look at: near people watch the player go by; the player
+      // looks at whoever is nearest ahead of them.
+      p.hasTarget = false
+      if (focus && d < 7 && b.visible) {
+        if (i > 0) {
+          if (focus.visible && d > 0.2) {
+            p.target.set(focus.x, focus.y + 1.5 * focus.height, focus.z)
+            p.hasTarget = true
+          }
+        } else {
+          let best = 3.5
+          for (let j = 1; j < count; j++) {
+            const o = bodies[j]
+            if (!o.visible) continue
+            const dd = Math.hypot(o.x - b.x, o.z - b.z)
+            const ahead = Math.cos(Math.atan2(o.x - b.x, o.z - b.z) - b.yaw)
+            if (dd < best && ahead > 0.2) {
+              best = dd
+              p.target.set(o.x, o.y + 1.5 * o.height, o.z)
+              p.hasTarget = true
+            }
+          }
+        }
+      }
+      p.update(b, delta, every === 1 || (this.frame + i) % every === 0)
     }
     for (let i = count; i < this.capacity; i++) this.people[i].root.visible = false
   }
