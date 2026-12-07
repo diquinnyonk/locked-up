@@ -1406,7 +1406,9 @@ check('phone: "soon" flagged once they learn', !screenCall('see you soon bruv lo
 {
   const { game } = fresh()
   const seen = new Set<string>()
-  for (let d = 0; d < 30; d++) {
+  // Long enough that missing any one kind is out of the question (each is
+  // a one-in-five day or better: 0.8^80 is about 1e-8).
+  for (let d = 0; d < 80; d++) {
     game.clock.minutes += 1440
     game.events.newDay()
     seen.add(game.weather)
@@ -1431,6 +1433,13 @@ check('phone: "soon" flagged once they learn', !screenCall('see you soon bruv lo
     game.events.newDay()
     seen.add(game.weather)
     if (game.clock.weekday === 5) panto = panto || game.events.today === 'panto'
+  }
+  // Three weeks can go by without snow (about one Christmas in a hundred),
+  // so the weather alone gets a longer run.
+  for (let d = 0; d < 60 && !seen.has('snow'); d++) {
+    game.clock.minutes += 1440
+    game.events.newDay()
+    seen.add(game.weather)
   }
   check('christmas: snow instead of rain', seen.has('snow') && !seen.has('rain'), [...seen].join(' '))
   check('christmas: the panto is on on Saturdays', panto)
