@@ -2,7 +2,10 @@
  * Dev-only pose viewer (npm run dev, then /poses.html): one person per pose
  * in a row, under the game's own cel pipeline, so animation work can be
  * judged up close. `?pose=walk&t=0.4` freezes one pose at one moment;
- * `?cam=side` looks from the side.
+ * `?cam=side` looks from the side. `?demo=loco` is a test bench for the
+ * blends: people circling, speeding up from a stand to a sprint and back,
+ * turning sharply, and stopping to fight or sit (`&clock=3.5` holds the
+ * bench at that second, for screenshots).
  */
 import { Mesh, PlaneGeometry, Vector3 } from 'three'
 import { HEX, SUN_DIRECTION } from '../art/palette'
@@ -40,6 +43,11 @@ const all: Spec[] = [
   { pose: 'stand', speed: 0, label: 'visitor', style: { top: HEX.dress, skirt: HEX.dress, hair: HEX.hairBlonde, longHair: true } },
   { pose: 'sleep', speed: 0, label: 'sleep' },
 ]
+const demo = q.get('demo') === 'loco'
+if (demo) {
+  all.length = 0
+  for (const label of ['circle', 'zigzag', 'stopstart']) all.push({ pose: 'walk', speed: 0, label })
+}
 const only = q.get('pose')
 const specs = only ? all.filter((s) => s.label === only) : all
 const crowd = q.get('old') ? new Crowd(16) : new People(16)
@@ -65,11 +73,61 @@ const wide = Math.max(2.2, specs.length) * 2.6
 if (q.get('cam') === 'side') cam.position.set(0, 1.2, wide * 0.5 + 1.5)
 else cam.position.set(0, 2.6, wide * 0.42 + 1.5)
 if (only) cam.position.set(q.get('cam') === 'side' ? 0 : 2.2, 1.3, 4.2)
+if (demo) cam.position.set(0, 6, 11)
 cam.lookAt(0, 0.6, 0)
 const freeze = q.get('t')
 let t = 0
+/** The bench's script: where each tester is and how fast, at time t. */
+function bench(b: Body, i: number, time: number): void {
+  const cycle = time % 12
+  // 0..1..0 over twelve seconds: stand, walk, run, sprint, and back.
+  const effort = Math.max(0, Math.sin((cycle / 12) * Math.PI) * 1.25 - 0.1)
+  const speed = effort * 6
+  b.speed = speed
+  b.pose = 'walk'
+  b.poseTime = time
+  if (i === 0) {
+    const a = (b.stride * 0.06) % (Math.PI * 2)
+    b.x = -6 + Math.sin(a) * 2.5
+    b.z = Math.cos(a) * 2.5
+    b.yaw = a + Math.PI / 2
+    b.stride += speed * (1 / 60) * 3.2
+  } else if (i === 1) {
+    b.speed = 3.2
+    const leg = Math.floor(time / 1.6) % 2
+    b.yaw = leg ? 0.9 : -0.9
+    b.x = Math.sin(time * 0.3) * 1.5
+    b.z = 0
+  } else {
+    const phase = time % 8
+    if (phase < 2) b.speed = 0
+    else if (phase < 4) b.speed = 2
+    else if (phase < 5) b.speed = 5.5
+    else if (phase < 6.5) {
+      b.speed = 0
+      b.pose = 'fight'
+    } else b.speed = 0
+    b.x = 6
+    b.z = 0
+    b.yaw = 0.4
+  }
+}
 engine.onUpdate((delta) => {
   t += delta
+  if (demo) {
+    const hold = q.get('clock')
+    if (hold !== null) {
+      // Run the bench up to the held moment in small steps, once.
+      if (t === delta) for (let s = 0; s < Number(hold); s += 1 / 60) {
+        bodies.forEach((b, i) => bench(b, i, s))
+        crowd.update(bodies, 1 / 60)
+      }
+      return
+    }
+    bodies.forEach((b, i) => bench(b, i, t))
+    crowd.update(bodies, delta)
+    return
+  }
   if (freeze !== null) {
     for (const b of bodies) {
       b.poseTime = Number(freeze)

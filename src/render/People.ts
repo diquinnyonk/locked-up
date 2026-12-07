@@ -110,13 +110,70 @@ const IBM = (() => {
 })()
 const BONE_INDEX = new Map(D.bones.map((b, i) => [boneName(b.name), i]))
 
+/** Keys added between each pair the clips were baked with. */
+const SPLINE_STEPS = 4
+
+/**
+ * The clips were baked at thirty keys a second and play back with straight
+ * lines between them, so every key is a corner: limbs change speed with a
+ * jolt thirty times a second, which reads as stiffness. Each track is
+ * rebuilt here on a Catmull-Rom spline through the same keys, four times
+ * as dense, so the motion is the animator's but with its corners rounded.
+ * A track that ends where it starts is a loop, and the spline wraps round.
+ * Quaternions are kept in one hemisphere and renormalised.
+ */
+function spline(times: Float32Array, values: Float32Array, size: number): [Float32Array, Float32Array] {
+  const n = times.length
+  const v = values.slice()
+  if (size === 4)
+    for (let i = 1; i < n; i++) {
+      let dot = 0
+      for (let c = 0; c < 4; c++) dot += v[i * 4 + c] * v[(i - 1) * 4 + c]
+      if (dot < 0) for (let c = 0; c < 4; c++) v[i * 4 + c] = -v[i * 4 + c]
+    }
+  let loop = true
+  for (let c = 0; c < size; c++) if (Math.abs(v[c] - v[(n - 1) * size + c]) > 1e-4) loop = false
+  // Neighbour of key i, wrapping round the loop (whose last key repeats the first).
+  const at = (i: number, c: number) => {
+    if (loop) i = ((i % (n - 1)) + (n - 1)) % (n - 1)
+    else i = Math.min(n - 1, Math.max(0, i))
+    return v[i * size + c]
+  }
+  const m = (n - 1) * SPLINE_STEPS + 1
+  const outT = new Float32Array(m)
+  const outV = new Float32Array(m * size)
+  for (let i = 0; i < n - 1; i++)
+    for (let s = 0; s < SPLINE_STEPS; s++) {
+      const k = i * SPLINE_STEPS + s
+      const u = s / SPLINE_STEPS
+      outT[k] = times[i] + (times[i + 1] - times[i]) * u
+      const u2 = u * u
+      const u3 = u2 * u
+      let len = 0
+      for (let c = 0; c < size; c++) {
+        const p0 = at(i - 1, c)
+        const p1 = at(i, c)
+        const p2 = at(i + 1, c)
+        const p3 = at(i + 2, c)
+        const x = 0.5 * (2 * p1 + (p2 - p0) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u2 + (3 * p1 - p0 - 3 * p2 + p3) * u3)
+        outV[k * size + c] = x
+        len += x * x
+      }
+      if (size === 4) for (let c = 0; c < 4; c++) outV[k * 4 + c] /= Math.sqrt(len)
+    }
+  outT[m - 1] = times[n - 1]
+  for (let c = 0; c < size; c++) outV[(m - 1) * size + c] = v[(n - 1) * size + c]
+  return [outT, outV]
+}
+
 const CLIPS = new Map(
   D.clips.map((c) => {
     const tracks = c.tracks.map((t) => {
       const name = `${boneName(t.bone)}.${t.path === 'rotation' ? 'quaternion' : t.path === 'translation' ? 'position' : 'scale'}`
-      const times = f32(t.times)
-      const values = f32(t.values)
+      let times: Float32Array = f32(t.times)
+      let values: Float32Array = f32(t.values)
       const interp = t.interp === 'STEP' ? InterpolateDiscrete : InterpolateLinear
+      if (interp === InterpolateLinear && times.length >= 4) [times, values] = spline(times, values, t.path === 'rotation' ? 4 : 3)
       return t.path === 'rotation' ? new QuaternionKeyframeTrack(name, times, values, interp) : new VectorKeyframeTrack(name, times, values, interp)
     })
     return [c.name, new AnimationClip(c.name, -1, tracks)]
@@ -365,6 +422,25 @@ const AXIS_Z = new Vector3(0, 0, 1)
 /** Where the clips put the body relative to its spot, per pose: sitting
  *  clips sit behind the root, lying clips lie from feet to head along -z. */
 const SIT_FORWARD = 0.41
+const WALK_LEN = CLIPS.get('Walking_A')!.duration
+const RUN_LEN = CLIPS.get('Running_A')!.duration
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+/** 0 below a, 1 above b, eased between. */
+function smooth(a: number, b: number, v: number): number {
+  const t = clamp((v - a) / (b - a), 0, 1)
+  return t * t * (3 - 2 * t)
+}
+const ease = (t: number) => t * t * (3 - 2 * t)
+/** One round of a fight: each move played whole, at its own pace. */
+const FIGHT = [
+  { clip: 'Unarmed_Melee_Attack_Punch_A', rate: 1.35 },
+  { clip: 'Unarmed_Idle', rate: 1 },
+  { clip: 'Unarmed_Melee_Attack_Punch_B', rate: 1.4 },
+  { clip: 'Unarmed_Idle', rate: 1 },
+  { clip: 'Unarmed_Melee_Attack_Kick', rate: 1.2 },
+  { clip: 'Unarmed_Idle', rate: 1 },
+].map((m, i) => ({ ...m, len: m.clip === 'Unarmed_Idle' ? [0.45, 0.35, 0.6][i >> 1] : CLIPS.get(m.clip)!.duration / m.rate - 0.12 }))
+const FIGHT_ROUND = FIGHT.reduce((t, m) => t + m.len, 0)
 const LIE_BACK = 0.5
 const LIE_UP = 0.09
 
@@ -375,7 +451,6 @@ export class Person {
   readonly mixer: AnimationMixer
   private readonly material = personMaterial()
   private readonly actions = new Map<string, AnimationAction>()
-  private current = ''
   private readonly extras: Record<keyof typeof ACCESSORY, Mesh>
   /** Bones posed by hand last frame, and what the mixer had them at. The
    *  mixer only writes a bone when its value changes, so hand-posed bones
@@ -467,27 +542,106 @@ export class Person {
     ;(this.extras.tache.material as ShaderMaterial).uniforms.uAlbedo.value.setHex(hair)
   }
 
-  private play(name: string, fade = 0.18, once = false, timeScale = 1): void {
+  // ---- Motion ----
+  //
+  // Nothing snaps. Every clip has a weight that eases towards where it is
+  // wanted, and the weights always add up to one, so the skeleton never
+  // falls back towards its bind pose mid-blend. Standing, walking and
+  // running are one blend driven by a smoothed speed: walk and run share a
+  // single gait phase (their footfalls line up, see tools/people.py), so the
+  // feet never skip when a walk breaks into a run. Facing is a critically
+  // damped spring, and the body leans into turns and against changes of
+  // speed, pivoting about the feet.
+
+  /** Weight each clip has now, and the clips the mixer is running. */
+  private readonly weight = new Map<string, number>()
+  private readonly running = new Set<string>()
+  /** Where each clip is wanted, this frame. */
+  private readonly want = new Map<string, number>()
+  /** Seconds to blend in whatever is wanted now. */
+  private fade = 0.2
+  /** The shared walk/run cycle, 0..1. */
+  private gait = cosmetic()
+  /** The smoothed speed, facing (with its rate of turn) and lean. */
+  private shownSpeed = 0
+  private shownYaw = 0
+  private yawRate = 0
+  private lean = 0
+  private pitch = 0
+  private lastX = NaN
+  private lastZ = NaN
+  private lastPose = ''
+  /** The fight's current move, and when it began. */
+  private move = ''
+  private readonly fightOffset = cosmetic() * 6
+
+  private action(name: string): AnimationAction {
     let a = this.actions.get(name)
     if (!a) {
       a = this.mixer.clipAction(CLIPS.get(name)!)
+      a.setEffectiveWeight(0)
       this.actions.set(name, a)
+      this.weight.set(name, 0)
     }
-    a.timeScale = timeScale
-    if (name === this.current) return
-    if (once) {
+    return a
+  }
+
+  /** Asks for a clip at a weight this frame; `restart` plays it from the top. */
+  private ask(name: string, w = 1, opts: { once?: boolean; restart?: boolean; timeScale?: number } = {}): void {
+    const a = this.action(name)
+    if (opts.once) {
       a.setLoop(LoopOnce, 1)
       a.clampWhenFinished = true
     }
-    a.reset().play()
-    const prev = this.actions.get(this.current)
-    if (prev) a.crossFadeFrom(prev, fade, false)
-    this.current = name
+    if (opts.timeScale != null) a.timeScale = opts.timeScale
+    if (opts.restart || !this.running.has(name)) {
+      a.reset()
+      if (opts.timeScale != null) a.timeScale = opts.timeScale
+      a.play()
+      this.running.add(name)
+    }
+    this.want.set(name, (this.want.get(name) ?? 0) + w)
   }
 
-  /** Seconds of animation not yet played (a distant person animates in
-   *  steps; their position still moves every frame). */
-  private owed = 0
+  /** Stand, walk and run as one blend on the shared gait. */
+  private locomotion(speed: number, walk = 'Walking_A', run: string | null = 'Running_A'): void {
+    const moving = smooth(0.12, 0.9, speed)
+    let running = run ? smooth(2.7, 4.3, speed) : 0
+    const walking = moving * (1 - running)
+    running *= moving
+    this.ask('Idle', 1 - moving)
+    // Both cycles are posed from the shared phase, not their own clocks.
+    const walkRate = Math.min(1.65, Math.max(0.55, speed / 2.1))
+    const runRate = Math.min(1.45, Math.max(0.78, speed / 5))
+    const cycles = walking + running > 0 ? (walking * walkRate) / WALK_LEN + (running * runRate) / RUN_LEN : walkRate / WALK_LEN
+    this.gait = (this.gait + (cycles * this.owed) / (walking + running || 1)) % 1
+    if (walking > 0.001 || this.running.has(walk)) {
+      this.ask(walk, walking, { timeScale: 0 })
+      this.action(walk).time = this.gait * WALK_LEN
+    }
+    if (run && (running > 0.001 || this.running.has(run))) {
+      this.ask(run, running, { timeScale: 0 })
+      this.action(run).time = this.gait * RUN_LEN
+    }
+  }
+
+  /** A fight is a round of whole moves with a breath of guard between,
+   *  not clips cut off half way through a punch. */
+  private fight(b: Body): void {
+    let t = (b.poseTime + this.fightOffset) % FIGHT_ROUND
+    let move = FIGHT[0]
+    for (const m of FIGHT) {
+      if (t < m.len) {
+        move = m
+        break
+      }
+      t -= m.len
+    }
+    const fresh = move.clip !== this.move
+    this.move = move.clip
+    this.fade = 0.12
+    this.ask(move.clip, 1, { restart: fresh && move.clip !== 'Unarmed_Idle', timeScale: move.rate })
+  }
 
   update(b: Body, delta: number, animate = true): void {
     this.root.visible = b.visible
@@ -498,67 +652,135 @@ export class Person {
     b.stride += b.speed * delta * 3.2
     const s = (BODY_HEIGHT / MODEL_HEIGHT) * b.height
     this.root.scale.set(s * (0.85 + b.build * 0.15), s, s * (0.9 + b.build * 0.1))
+
+    // Facing and speed, smoothed. A jump in place or a change to a pose that
+    // is set down on a spot (a seat, a bunk) is a cut, and snaps.
+    const jumped = !(Math.abs(b.x - this.lastX) + Math.abs(b.z - this.lastZ) < 1.5)
+    const placed = b.pose !== this.lastPose && (b.pose === 'sit' || b.pose === 'sleep' || this.lastPose === 'sit' || this.lastPose === 'sleep')
+    this.lastX = b.x
+    this.lastZ = b.z
+    this.lastPose = b.pose
+    if (jumped || placed || delta <= 0) {
+      this.shownYaw = b.yaw
+      this.yawRate = 0
+      this.shownSpeed = jumped ? b.speed : this.shownSpeed
+    } else {
+      let d = b.yaw - this.shownYaw
+      d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2
+      // Critically damped: no overshoot, no sudden start.
+      const w = 16
+      this.yawRate += (w * w * d - 2 * w * this.yawRate) * Math.min(delta, 1 / 30)
+      this.shownYaw += this.yawRate * Math.min(delta, 1 / 30)
+      const was = this.shownSpeed
+      this.shownSpeed += (b.speed - this.shownSpeed) * (1 - Math.exp(-delta * 9))
+      // Lean: into the turn when moving, forward as they speed up, back as
+      // they pull up. Small, and eased so it never twitches.
+      const upright = b.pose === 'walk' || b.pose === 'stand' || b.pose === 'cuffed' || b.pose === 'talk'
+      const accel = (this.shownSpeed - was) / delta
+      const wantLean = upright ? clamp(-this.yawRate * this.shownSpeed * 0.028, -0.2, 0.2) : 0
+      const wantPitch = upright ? clamp(accel * 0.012 + smooth(3, 6, this.shownSpeed) * 0.05, -0.08, 0.1) : 0
+      const k = 1 - Math.exp(-delta * 7)
+      this.lean += (wantLean - this.lean) * k
+      this.pitch += (wantPitch - this.pitch) * k
+    }
+
     this.root.position.set(b.x, b.y, b.z)
-    this.root.rotation.set(0, b.yaw, 0)
+    this.root.rotation.set(this.pitch, this.shownYaw, this.lean, 'YXZ')
     const k = s / (BODY_HEIGHT / MODEL_HEIGHT)
     if (b.pose === 'sit') this.root.translateZ(SIT_FORWARD * k)
     if (b.pose === 'sleep') {
       this.root.translateZ(-LIE_BACK * k)
       this.root.position.y += LIE_UP
     }
-    let crawl = false
+    // Banked, up to a second: clips loop or hold, so more makes no difference.
+    this.owed = Math.min(1, this.owed + delta)
+    if (!this.seen || (!animate && b.pose !== 'crawl')) return
+    this.pose(b)
+  }
+
+  /** Seconds of animation not yet played (a distant person animates in
+   *  steps; their position still moves every frame). */
+  private owed = 0
+
+  /** What the clips should be doing for this pose. */
+  private choose(b: Body): void {
+    this.want.clear()
+    this.fade = 0.22
+    if (b.pose !== 'fight') this.move = ''
+    const speed = this.shownSpeed
     switch (b.pose) {
       case 'stand':
       case 'walk':
-        if (b.speed < 0.25) this.play('Idle')
-        else if (b.speed < 3.2) this.play('Walking_A', 0.18, false, Math.min(1.6, Math.max(0.6, b.speed / 2.1)))
-        else this.play('Running_A', 0.15, false, Math.min(1.5, Math.max(0.8, b.speed / 5)))
-        break
-      case 'fight': {
-        const seq = ['Unarmed_Melee_Attack_Punch_A', 'Unarmed_Idle', 'Unarmed_Melee_Attack_Punch_B', 'Unarmed_Idle', 'Unarmed_Melee_Attack_Kick', 'Unarmed_Idle']
-        this.play(seq[Math.floor((b.poseTime + b.stride * 0.01) / 0.55) % seq.length], 0.1)
-        break
-      }
-      case 'down':
-        this.play('Death_A', 0.15, true)
-        break
-      case 'sleep':
-        this.play('Lie_Idle', 0.3)
-        break
-      case 'sit':
-        this.play('Sit_Chair_Idle', 0.25)
-        break
-      case 'crawl':
-        this.play('Idle', 0.2)
-        crawl = true
+      case 'talk':
+        this.locomotion(speed)
         break
       case 'cuffed':
-        this.play(b.speed > 0.25 ? 'Walking_B' : 'Idle')
+        // Hands behind, a shuffle: never breaks into a run.
+        this.locomotion(Math.min(speed, 2.4), 'Walking_B', null)
+        break
+      case 'fight':
+        this.fight(b)
+        break
+      case 'down':
+        this.fade = 0.12
+        this.ask('Death_A', 1, { once: true })
+        break
+      case 'sleep':
+        this.fade = 0.35
+        this.ask('Lie_Idle')
+        break
+      case 'sit':
+        this.fade = 0.3
+        this.ask('Sit_Chair_Idle')
+        break
+      case 'crawl':
+        this.ask('Idle')
         break
       case 'phone':
-        this.play('Use_Item')
+        this.ask('Use_Item')
         break
       case 'wave':
-        this.play('Cheer')
+        this.ask('Cheer')
         break
       case 'search':
-        this.play('PickUp')
-        break
-      case 'talk':
-        // Interact bends over to reach for something; a chat is stood easy.
-        this.play('Idle')
+        this.ask('PickUp')
         break
     }
-    // Banked, up to a second: clips loop or hold, so more makes no difference.
-    this.owed = Math.min(1, this.owed + delta)
-    if (!this.seen || (!animate && !crawl)) return
-    this.pose(b)
+  }
+
+  /** Eases every clip's weight towards what is wanted, keeping the total
+   *  at one, and drops clips that have faded out from the mixer. */
+  private blend(dt: number): void {
+    const step = dt <= 0 ? 1 : Math.min(1, dt / this.fade)
+    let total = 0
+    for (const name of this.running) {
+      const w = this.weight.get(name) ?? 0
+      const target = this.want.get(name) ?? 0
+      const next = w + clamp(target - w, -step, step)
+      this.weight.set(name, next)
+      total += next
+    }
+    // Weights ease in and out on an S-curve, so a blend starts and ends
+    // without a jolt.
+    total = 0
+    for (const name of this.running) total += ease(this.weight.get(name) ?? 0)
+    for (const name of [...this.running]) {
+      const w = ease(this.weight.get(name) ?? 0) / (total || 1)
+      const a = this.actions.get(name)!
+      if (w < 0.002 && !(this.want.get(name)! > 0)) {
+        a.stop()
+        this.running.delete(name)
+        this.weight.set(name, 0)
+      } else a.setEffectiveWeight(w)
+    }
   }
 
   /** Brings the skeleton up to date: the mixer, then any hand posing. */
   private pose(b: Body): void {
     for (const [bone, q] of this.posed) bone.quaternion.copy(q)
     this.posed.clear()
+    this.choose(b)
+    this.blend(this.owed)
     this.mixer.update(this.owed)
     this.owed = 0
     if (b.pose === 'crawl') this.crawl(b)
