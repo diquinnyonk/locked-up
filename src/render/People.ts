@@ -179,7 +179,9 @@ const CLIPS = new Map(
       if (interp === InterpolateLinear && times.length >= 4) [times, values] = spline(times, values, t.path === 'rotation' ? 4 : 3)
       return t.path === 'rotation' ? new QuaternionKeyframeTrack(name, times, values, interp) : new VectorKeyframeTrack(name, times, values, interp)
     })
-    return [c.name, new AnimationClip(c.name, -1, tracks)]
+    // Drop keys a bone holds still through (most of them, on most clips):
+    // the spline made every track dense, and sparse ones are cheaper to play.
+    return [c.name, new AnimationClip(c.name, -1, tracks).optimize()]
   }),
 )
 
