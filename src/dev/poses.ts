@@ -142,6 +142,13 @@ function tick(delta: number): void {
 engine.onUpdate((delta) => {
   tick(delta)
   if ('cull' in crowd) crowd.cull(bodies, cam)
+  // `&blink=0.5` holds every pair of eyes that far shut, to judge the lids.
+  const shut = q.get('blink')
+  if (shut !== null)
+    crowd.group.traverse((o) => {
+      const u = ((o as Mesh).material as { uniforms?: Record<string, { value: unknown }> } | undefined)?.uniforms?.uBlink
+      if (u) u.value = Number(shut)
+    })
 })
 engine.start()
 ;(window as unknown as { __ready: boolean }).__ready = true

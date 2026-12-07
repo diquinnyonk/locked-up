@@ -93,7 +93,7 @@ const D = data as unknown as PeopleData
 /** Colour roles baked per vertex, in this order. */
 const ROLES = 8 // keep, skin, hair, top, trim, trousers, shoes, belt
 
-function partGeometry(p: PartData): BufferGeometry {
+function partGeometry(p: PartData, name: string): BufferGeometry {
   const g = new BufferGeometry()
   g.setAttribute('position', new BufferAttribute(f32(p.position), 3))
   g.setAttribute('normal', new BufferAttribute(f32(p.normal), 3))
@@ -103,10 +103,41 @@ function partGeometry(p: PartData): BufferGeometry {
   g.setAttribute('role', new BufferAttribute(new Float32Array(bytes(p.role)), 1))
   g.setAttribute('shade', new BufferAttribute(new Float32Array(bytes(p.shade)).map((v) => v / 100), 1))
   g.setIndex(new BufferAttribute(new Uint16Array(bytes(p.index).buffer), 1))
+  g.setAttribute('lid', new BufferAttribute(lids(g, name.startsWith('head.')), 3))
   return g
 }
 
-const PARTS = new Map(Object.entries(D.parts).map(([k, p]) => [k, partGeometry(p)]))
+/**
+ * The eyelids, per vertex: each eye is a little dark blob of its own on the
+ * face, and a blink paints skin down over it from the top (and a little up
+ * from the bottom) to a lash line a third of the way up, where the lids
+ * meet. (lo, meet, hi) in bind-space height for eye vertices, -1 for the
+ * rest. Painted, not squashed, so the face's outlines never change shape.
+ */
+function lids(g: BufferGeometry, head: boolean): Float32Array {
+  const pos = g.getAttribute('position')
+  const atlas = g.getAttribute('atlas')
+  const role = g.getAttribute('role')
+  const out = new Float32Array(pos.count * 3).fill(-1)
+  if (!head) return out
+  const eye = (i: number) => role.getX(i) === 0 && atlas.getX(i) + atlas.getY(i) + atlas.getZ(i) < 150 / 255 && pos.getZ(i) > 0
+  const lo = [Infinity, Infinity]
+  const hi = [-Infinity, -Infinity]
+  for (let i = 0; i < pos.count; i++) {
+    if (!eye(i)) continue
+    const side = pos.getX(i) < 0 ? 0 : 1
+    lo[side] = Math.min(lo[side], pos.getY(i))
+    hi[side] = Math.max(hi[side], pos.getY(i))
+  }
+  for (let i = 0; i < pos.count; i++) {
+    if (!eye(i)) continue
+    const side = pos.getX(i) < 0 ? 0 : 1
+    out.set([lo[side], lo[side] + (hi[side] - lo[side]) * 0.32, hi[side]], i * 3)
+  }
+  return out
+}
+
+const PARTS = new Map(Object.entries(D.parts).map(([k, p]) => [k, partGeometry(p, k)]))
 const IBM = (() => {
   const a = f32(D.ibm)
   return D.bones.map((_b, i) => new Matrix4().fromArray(a, i * 16))
@@ -209,13 +240,16 @@ const VERTEX = /* glsl */ `
 attribute vec3 atlas;
 attribute float role;
 attribute float shade;
+attribute vec3 lid;
 uniform vec3 uRoles[${ROLES}];
+varying vec4 vLid;
 varying vec3 vWorldNormal;
 varying vec3 vWorldPos;
 varying vec3 vAlbedo;
 void main() {
   #include <skinbase_vertex>
   #include <begin_vertex>
+  vLid = vec4(lid, position.y);
   #include <skinning_vertex>
   #include <beginnormal_vertex>
   #include <skinnormal_vertex>
@@ -237,11 +271,24 @@ uniform vec3 uWorldTint;
 varying vec3 vWorldNormal;
 varying vec3 vWorldPos;
 varying vec3 vAlbedo;
+varying vec4 vLid;
+uniform vec3 uRoles[${ROLES}];
+uniform float uBlink;
 void main() {
+  vec3 albedo = vAlbedo;
+  if (vLid.x > -0.5 && uBlink > 0.001) {
+    // An eye: the lids close in to where they meet, a dark lash line on the
+    // upper one's edge.
+    float top = mix(vLid.z + 0.004, vLid.y, uBlink);
+    float bottom = mix(vLid.x - 0.004, vLid.y, uBlink);
+    float y = vLid.w;
+    if (y > top + 0.011 || y < bottom) albedo = uRoles[1] * 0.86;
+    else if (y > top) albedo = vec3(0.09, 0.07, 0.06);
+  }
   vec3 normal = normalize(vWorldNormal);
   vec3 viewDir = normalize(cameraPosition - vWorldPos);
   float light = bandedDiffuse(normal, uSunDirection);
-  vec3 colour = vAlbedo * mix(uShadeTint, vec3(1.0), light);
+  vec3 colour = albedo * mix(uShadeTint, vec3(1.0), light);
   colour += uRimColour * fresnel(normal, viewDir, 3.0) * 0.18;
   gl_FragColor = vec4(colour * uWorldTint, 1.0);
 }
@@ -256,6 +303,7 @@ function personMaterial(): ShaderMaterial {
     fragmentShader: FRAGMENT,
     uniforms: {
       uRoles: { value: Array.from({ length: ROLES }, () => new Color(1, 1, 1)) },
+      uBlink: { value: 0 },
       uShadeTint: { value: color(HEX.shade) },
       uRimColour: { value: color(HEX.paper) },
       uSunDirection: SHARED.uniforms.uSunDirection,
@@ -709,6 +757,7 @@ export class Person {
     this.extras.shiv.visible = b.shiv
     if (!b.visible) return
     this.talk(b, delta)
+    this.blink(b, delta)
     b.poseTime += delta
     // A blow: kick the flinch spring, bending away from whoever threw it.
     if (b.hit) {
@@ -722,6 +771,7 @@ export class Person {
       const lz = (dx * sn + dz * c) / d
       this.flinchAxis.set(lz, 0, -lx).normalize()
       this.flinchVel += 9 * b.hit
+      this.blinkT = 0
       b.hit = 0
     }
     if (this.flinch !== 0 || this.flinchVel !== 0) {
@@ -894,6 +944,48 @@ export class Person {
     const was = this.seen
     this.seen = seen
     if (seen && !was && b.visible) this.pose(b)
+  }
+
+  /** Seconds until the next blink, and how far into one they are (-1: not). */
+  private blinkIn = 0.5 + cosmetic() * 4
+  private blinkT = -1
+  private lastGaze = 0
+
+  /**
+   * Eyes: shut asleep or out cold; awake, a blink every two to six seconds
+   * (now and then a double), fast down and slower up, as real lids go. A
+   * sharp turn of the head brings one on early, as it does in life.
+   */
+  private blink(b: Body, delta: number): void {
+    const u = this.material.uniforms.uBlink
+    if (b.pose === 'sleep' || b.pose === 'down') {
+      u.value += (1 - u.value) * Math.min(1, delta * 10)
+      this.blinkT = -1
+      return
+    }
+    if (delta > 0 && Math.abs(this.headYaw - this.lastGaze) > 2.5 * delta && this.blinkT < 0 && this.blinkIn > 0.3) this.blinkIn = 0.04
+    this.lastGaze = this.headYaw
+    if (this.blinkT < 0) {
+      this.blinkIn -= delta
+      if (this.blinkIn <= 0) {
+        this.blinkT = 0
+        this.blinkIn = cosmetic() < 0.12 ? 0.22 : 2 + cosmetic() * 4
+      }
+    }
+    let shut = 0
+    if (this.blinkT >= 0) {
+      this.blinkT += delta
+      const t = this.blinkT
+      // 60ms down, 30ms held, 110ms up.
+      shut = t < 0.06 ? t / 0.06 : t < 0.09 ? 1 : 1 - (t - 0.09) / 0.11
+      if (t >= 0.2) {
+        this.blinkT = -1
+        shut = 0
+      }
+      shut = ease(clamp(shut, 0, 1))
+    }
+    // Waking up or coming round, the lids lift slowly.
+    u.value = u.value > 0.5 && shut === 0 ? u.value - Math.min(u.value, delta * 3) : shut
   }
 
   /** Shut, a thin line; talking, it opens and closes in uneven bursts with
