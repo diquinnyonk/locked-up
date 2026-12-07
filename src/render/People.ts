@@ -895,24 +895,39 @@ export class Person {
   /** Hands and knees: there is no crawl in the pack, so it is posed onto
    *  the bones after the idle clip, with a diagonal gait. */
   private crawl(b: Body): void {
-    const c = Math.sin(b.stride * 0.8) * Math.min(1, b.speed * 1.5)
+    // A diagonal gait: left knee with right hand, then right knee with left
+    // hand. A limb lifts only as it swings forward and is planted as it
+    // pushes back; the spine twists against the shoulders with each step,
+    // the body rises a little twice a cycle, and the head stays steady.
+    const amt = smooth(0.05, 0.8, this.shownSpeed)
+    const ph = b.stride * 0.8
+    const c = Math.sin(ph) * amt
+    const fwdA = Math.max(0, Math.cos(ph)) * amt // left arm, right knee swinging
+    const fwdB = Math.max(0, -Math.cos(ph)) * amt // right arm, left knee
     const a = 1.25
     // Drop the hips to kneeling height: one thigh plus a knee.
     const hipsY = this.boneWorld('hips').y - this.root.position.y
     const thigh = this.boneWorld('upperleg_l').distanceTo(this.boneWorld('lowerleg_l'))
     this.root.position.y -= Math.max(0, hipsY - thigh * 1.15)
+    this.root.position.y += (0.5 - 0.5 * Math.cos(ph * 2)) * 0.035 * amt
     this.turn('hips', AXIS_X, a)
-    this.turn('upperleg_l', AXIS_X, -a + 0.1 + c * 0.3)
-    this.turn('upperleg_r', AXIS_X, -a + 0.1 - c * 0.3)
-    this.turn('lowerleg_l', AXIS_X, 1.45 - Math.max(0, c) * 0.3)
-    this.turn('lowerleg_r', AXIS_X, 1.45 - Math.max(0, -c) * 0.3)
-    this.turn('upperarm_l', AXIS_X, -a + 0.1 - c * 0.35)
-    this.turn('upperarm_r', AXIS_X, -a + 0.1 + c * 0.35)
+    this.turn('hips', AXIS_Z, c * 0.07)
+    this.turn('hips', AXIS_Y, c * 0.1)
+    this.turn('chest', AXIS_Y, -c * 0.16)
+    this.turn('upperleg_l', AXIS_X, -a + 0.1 + c * 0.32 - fwdB * 0.18)
+    this.turn('upperleg_r', AXIS_X, -a + 0.1 - c * 0.32 - fwdA * 0.18)
+    this.turn('lowerleg_l', AXIS_X, 1.45 - Math.max(0, c) * 0.3 + fwdB * 0.22)
+    this.turn('lowerleg_r', AXIS_X, 1.45 - Math.max(0, -c) * 0.3 + fwdA * 0.22)
+    this.turn('upperarm_l', AXIS_X, -a + 0.1 - c * 0.38 - fwdA * 0.12)
+    this.turn('upperarm_r', AXIS_X, -a + 0.1 + c * 0.38 - fwdB * 0.12)
     this.turn('upperarm_l', AXIS_Z, -0.5)
     this.turn('upperarm_r', AXIS_Z, 0.5)
-    this.turn('head', AXIS_X, -a * 0.8)
-    this.turn('hips', AXIS_Z, c * 0.06)
+    this.turn('lowerarm_l', AXIS_X, -fwdA * 0.45)
+    this.turn('lowerarm_r', AXIS_X, -fwdB * 0.45)
+    this.turn('head', AXIS_X, -a * 0.8 - (0.5 - 0.5 * Math.cos(ph * 2)) * 0.05 * amt)
+    this.turn('head', AXIS_Y, c * 0.08)
   }
+
 }
 
 /** Same shape as Crowd, so the game can swap one for the other. */

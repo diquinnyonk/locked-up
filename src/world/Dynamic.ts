@@ -44,6 +44,9 @@ interface DoorVisual {
   door: Door
   pivot: Object3D
   mode: 'swing' | 'slide'
+  /** What is drawn: openness on a spring, and its speed. */
+  shown: number
+  vel: number
 }
 
 export interface LooseItem {
@@ -153,7 +156,7 @@ export class Dynamic {
     holder.add(solid(mergePainted(frame)))
     pivot.add(solid(mergePainted(parts)))
     this.group.add(holder)
-    this.doors.push({ door, pivot, mode })
+    this.doors.push({ door, pivot, mode, shown: door.openness, vel: 0 })
   }
 
   private buildGrate(g: Grate): void {
@@ -462,10 +465,39 @@ export class Dynamic {
 
   update(delta: number, opts: { flag: boolean; car: boolean; smokeAt: { x: number; z: number } | null; flagAt: { x: number; z: number } }): void {
     this.time += delta
+    // Doors have weight. The game moves each door's openness steadily; what
+    // is drawn follows it on a spring, so a door gathers speed, swings a
+    // touch past fully open and settles, and a door slammed shut hits the
+    // frame and bounces back a little. A heavy sliding cell door runs on a
+    // stiffer, better damped spring: it rumbles to a stop with one small
+    // knock. Only the picture lags; collision still uses the openness.
+    const dt = Math.min(delta, 1 / 20)
     for (const v of this.doors) {
       const o = v.door.openness
-      if (v.mode === 'swing') v.pivot.rotation.y = -o * 1.6
-      else v.pivot.position.x = o * (TILE - 0.35)
+      const swing = v.mode === 'swing'
+      const k = swing ? 90 : 140
+      const damp = swing ? 9 : 18
+      const steps = dt > 1 / 90 ? 2 : 1
+      for (let i = 0; i < steps; i++) {
+        const h = dt / steps
+        v.vel += (k * (o - v.shown) - damp * v.vel) * h
+        v.shown += v.vel * h
+        if (v.shown < 0) {
+          // Against the frame: bounce back, losing most of the speed.
+          v.shown = 0
+          if (v.vel < 0) v.vel = -v.vel * (swing ? 0.3 : 0.15)
+        }
+        // A swing door may carry a few degrees past open (nothing behind
+        // it at that point); a slider stops at the end of its runner.
+        const end = swing ? 1.05 : 1
+        if (v.shown > end) {
+          v.shown = end
+          if (v.vel > 0) v.vel = -v.vel * (swing ? 0.3 : 0.15)
+        }
+      }
+      if (Math.abs(v.vel) < 1e-4 && Math.abs(o - v.shown) < 1e-4) v.shown = o
+      if (swing) v.pivot.rotation.y = -v.shown * 1.6
+      else v.pivot.position.x = v.shown * (TILE - 0.35)
     }
     for (const [g, m] of this.grates) {
       if (g.id === 'your cell') continue
