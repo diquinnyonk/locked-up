@@ -788,7 +788,10 @@ export class Person {
     this.want.clear()
     this.fade = 0.22
     if (b.pose !== 'fight') this.move = ''
-    const speed = this.shownSpeed
+    // Turning on the spot shuffles the feet round instead of swivelling on
+    // them: a sharp enough turn blends in a few slow steps.
+    const shuffle = clamp((Math.abs(this.yawRate) - 0.6) * 0.38, 0, 0.85)
+    const speed = Math.max(this.shownSpeed, shuffle)
     switch (b.pose) {
       case 'stand':
       case 'walk':
