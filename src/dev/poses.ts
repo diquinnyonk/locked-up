@@ -46,10 +46,14 @@ const all: Spec[] = [
   { pose: 'sleep', speed: 0, label: 'sleep' },
   { pose: 'talk', speed: 0, label: 'talk', style: { talking: true } },
 ]
-const demo = q.get('demo') === 'loco'
+const demo = q.get('demo') === 'loco' || q.get('demo') === 'getup'
+// `?demo=getup`: one person punched from the front and behind in turn,
+// going down and getting up again (with &clock= to hold a moment).
+const getup = q.get('demo') === 'getup'
 if (demo) {
   all.length = 0
-  for (const label of ['circle', 'zigzag', 'stopstart']) all.push({ pose: 'walk', speed: 0, label })
+  if (getup) all.push({ pose: 'stand', speed: 0, label: 'getup' }, { pose: 'stand', speed: 0, label: 'getup2' })
+  else for (const label of ['circle', 'zigzag', 'stopstart']) all.push({ pose: 'walk', speed: 0, label })
 }
 const only = q.get('pose')
 const specs = only ? all.filter((s) => s.label === only) : all
@@ -82,6 +86,22 @@ const freeze = q.get('t')
 let t = 0
 /** The bench's script: where each tester is and how fast, at time t. */
 function bench(b: Body, i: number, time: number): void {
+  if (getup) {
+    // Down at 0.5 s (hit from in front, or from behind), up at 3 s.
+    const cycle = time % 5
+    b.x = i * 3 - 1.5
+    b.z = 0
+    b.yaw = 0.5
+    b.speed = 0
+    const was = b.pose
+    b.pose = cycle > 0.5 && cycle < 3 ? 'down' : 'stand'
+    if (b.pose === 'down' && was !== 'down') {
+      b.hitFromX = b.x + Math.sin(b.yaw) * (i ? -1 : 1)
+      b.hitFromZ = b.z + Math.cos(b.yaw) * (i ? -1 : 1)
+    }
+    b.poseTime = time
+    return
+  }
   const cycle = time % 12
   // 0..1..0 over twelve seconds: stand, walk, run, sprint, and back.
   const effort = Math.max(0, Math.sin((cycle / 12) * Math.PI) * 1.25 - 0.1)

@@ -472,6 +472,8 @@ const axisW = new Vector3()
 const m4 = new Matrix4()
 const tmpV = new Vector3()
 const tmpS = new Vector3()
+/** Seconds to get up off the floor. */
+const RISE = 1.05
 const AXIS_X = new Vector3(1, 0, 0)
 const AXIS_Z = new Vector3(0, 0, 1)
 const AXIS_Y = new Vector3(0, 1, 0)
@@ -798,13 +800,25 @@ export class Person {
     const placed = b.pose !== this.lastPose && (b.pose === 'sit' || b.pose === 'sleep' || this.lastPose === 'sit' || this.lastPose === 'sleep')
     this.lastX = b.x
     this.lastZ = b.z
+    // Knocked down, they turn to face the blow, so they fall away from it;
+    // coming round, they get up the way they went down (the fall, played
+    // backwards) before anything else.
+    if (b.pose === 'down' && this.lastPose !== 'down') {
+      this.fallYaw = b.hitFromX != null && b.hitFromZ != null && Math.hypot(b.hitFromX - b.x, b.hitFromZ - b.z) < 4 ? Math.atan2(b.hitFromX - b.x, b.hitFromZ - b.z) : b.yaw
+      this.rising = 0
+    } else if (b.pose !== 'down' && this.lastPose === 'down' && b.pose !== 'sleep' && b.pose !== 'sit') {
+      this.rising = RISE
+      this.risingFresh = true
+    }
+    this.rising = Math.max(0, this.rising - delta)
     this.lastPose = b.pose
+    const aim = b.pose === 'down' || this.rising > 0 ? this.fallYaw : b.yaw
     if (jumped || placed || delta <= 0) {
       this.shownYaw = b.yaw
       this.yawRate = 0
       this.shownSpeed = jumped ? b.speed : this.shownSpeed
     } else {
-      let d = b.yaw - this.shownYaw
+      let d = aim - this.shownYaw
       d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2
       // Critically damped: no overshoot, no sudden start.
       const w = 16
@@ -841,11 +855,38 @@ export class Person {
    *  steps; their position still moves every frame). */
   private owed = 0
 
+  /** Facing while down and getting up; seconds of getting up left. */
+  private fallYaw = 0
+  private rising = 0
+  private risingFresh = false
+
   /** What the clips should be doing for this pose. */
   private choose(b: Body): void {
     this.want.clear()
     this.fade = 0.22
     if (b.pose !== 'fight') this.move = ''
+    // Getting up: the fall in reverse, from where it ended, handing over to
+    // standing for the last part.
+    const upright = b.pose === 'stand' || b.pose === 'walk' || b.pose === 'talk' || b.pose === 'cuffed' || b.pose === 'fight'
+    if (this.rising > 0 && upright) {
+      const a = this.action('Death_A')
+      if (this.risingFresh || !this.running.has('Death_A')) {
+        a.reset()
+        a.setLoop(LoopOnce, 1)
+        a.clampWhenFinished = true
+        a.time = a.getClip().duration
+        a.timeScale = -a.getClip().duration / RISE
+        a.play()
+        this.running.add('Death_A')
+        this.risingFresh = false
+      }
+      if (this.rising > RISE * 0.25) {
+        this.fade = 0.1
+        this.want.set('Death_A', 1)
+        return
+      }
+      this.fade = 0.3
+    } else if (this.rising > 0) this.rising = 0
     // Turning on the spot shuffles the feet round instead of swivelling on
     // them: a sharp enough turn blends in a few slow steps.
     const shuffle = clamp((Math.abs(this.yawRate) - 0.6) * 0.38, 0, 0.85)
@@ -865,7 +906,8 @@ export class Person {
         break
       case 'down':
         this.fade = 0.12
-        this.ask('Death_A', 1, { once: true })
+        // Forwards (getting up last time played it backwards).
+        this.ask('Death_A', 1, { once: true, timeScale: 1 })
         break
       case 'sleep':
         this.fade = 0.35
