@@ -57,6 +57,17 @@ let people: People | null = null
 try {
   people = new People(game.bodies.length)
   game.useCrowd(people)
+  // Footsteps, on the beat of each person's stride: yours at full weight,
+  // anyone else's fading out over a dozen metres. Not on the title screen.
+  people.onStep = (i, b, strength) => {
+    if (!started || game.player.inVent) return
+    const me = game.player.body
+    const d = i === 0 ? 0 : Math.hypot(b.x - me.x, b.z - me.z)
+    if (d > 12) return
+    const near = i === 0 ? 0.55 : 0.4 * (1 - d / 12) ** 2
+    const zone = game.grid.zone(Math.floor(b.x / 2), Math.floor(b.z / 2))
+    sfx.step(near * strength, zone === 'yard' || zone === 'outside')
+  }
 } catch (e) {
   console.warn('Rigged characters unavailable, keeping the jointed crowd.', e)
 }

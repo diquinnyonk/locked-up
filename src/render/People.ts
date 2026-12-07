@@ -583,6 +583,8 @@ export class Person {
   private lastX = NaN
   private lastZ = NaN
   private lastPose = ''
+  /** How hard a foot landed since People last asked (0: none). */
+  footfall = 0
   /** The fight's current move, and when it began. */
   private move = ''
   private readonly fightOffset = cosmetic() * 6
@@ -632,7 +634,17 @@ export class Person {
     const walkRate = Math.min(1.65, Math.max(0.55, speed / 2.1))
     const runRate = Math.min(1.45, Math.max(0.78, speed / 5))
     const cycles = walking + running > 0 ? (walking * walkRate) / WALK_LEN + (running * runRate) / RUN_LEN : walkRate / WALK_LEN
+    const was = this.gait
     this.gait = (this.gait + (cycles * this.owed) / (walking + running || 1)) % 1
+    // A foot lands twice a cycle, as the hips reach their lowest; a run
+    // lands a little later in its cycle than a walk.
+    if (moving > 0.5) {
+      const land = 0.06 + 0.12 * running
+      for (const at of [land, land + 0.5]) {
+        const crossed = was <= this.gait ? was < at && this.gait >= at : was < at || this.gait >= at
+        if (crossed) this.footfall = Math.max(this.footfall, 0.35 + 0.65 * smooth(1, 6, speed))
+      }
+    }
     if (walking > 0.001 || this.running.has(walk)) {
       this.ask(walk, walking, { timeScale: 0 })
       this.action(walk).time = this.gait * WALK_LEN
@@ -948,6 +960,8 @@ export class People {
   }
 
   private frame = 0
+  /** A foot landed: who, and how hard (0..1, a stroll to a sprint). */
+  onStep: ((index: number, body: Body, strength: number) => void) | null = null
 
   /** Bodies[0] is the player. Anyone far from them animates less often,
    *  catching up the time they skipped, which nobody can see from the
@@ -986,6 +1000,10 @@ export class People {
         }
       }
       p.update(b, delta, every === 1 || (this.frame + i) % every === 0)
+      if (p.footfall > 0) {
+        if (p.seen && this.onStep) this.onStep(i, b, p.footfall)
+        p.footfall = 0
+      }
     }
     for (let i = count; i < this.capacity; i++) this.people[i].root.visible = false
   }

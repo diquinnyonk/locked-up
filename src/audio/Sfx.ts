@@ -15,6 +15,8 @@ export class Sfx {
   private last = new Map<Sound, number>()
   private soundscape: Soundscape | null = null
   private volumes: Volumes = readVolumes()
+  private noise: AudioBuffer | null = null
+  private lastStep = 0
 
   unlock(): void {
     if (this.ctx) return
@@ -25,6 +27,47 @@ export class Sfx {
     this.master.gain.value = 0.35 * this.volumes.effects
     this.master.connect(this.ctx.destination)
     this.soundscape = new Soundscape(this.ctx, this.ctx.destination, this.volumes)
+  }
+
+  /**
+   * A footstep: a short burst of filtered noise, the heel then the toe. Soft
+   * soles on lino are a dull pat; outside on tarmac and grit, brighter and
+   * scuffier. Each one is a little different in pitch and weight.
+   */
+  step(volume: number, outside: boolean): void {
+    const ctx = this.ctx
+    if (!ctx || !this.master || volume < 0.02) return
+    const now = ctx.currentTime
+    if (now - this.lastStep < 0.045) return
+    this.lastStep = now
+    if (!this.noise) {
+      const len = Math.floor(ctx.sampleRate * 0.25)
+      this.noise = ctx.createBuffer(1, len, ctx.sampleRate)
+      const d = this.noise.getChannelData(0)
+      let brown = 0
+      for (let i = 0; i < len; i++) {
+        brown = (brown + (cosmetic() * 2 - 1) * 0.12) * 0.985
+        d[i] = brown * 3 + (cosmetic() * 2 - 1) * 0.25
+      }
+    }
+    for (const [delay, weight] of [[0, 1], [0.035 + cosmetic() * 0.02, 0.45]] as const) {
+      const src = ctx.createBufferSource()
+      src.buffer = this.noise
+      src.playbackRate.value = 0.85 + cosmetic() * 0.3
+      const filter = ctx.createBiquadFilter()
+      filter.type = 'bandpass'
+      filter.frequency.value = (outside ? 1400 : 520) * (0.85 + cosmetic() * 0.3)
+      filter.Q.value = outside ? 0.9 : 1.4
+      const gain = ctx.createGain()
+      const t = now + delay
+      const peak = volume * weight * (outside ? 0.5 : 0.65)
+      gain.gain.setValueAtTime(0.0001, t)
+      gain.gain.exponentialRampToValueAtTime(peak, t + 0.006)
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + (outside ? 0.09 : 0.07))
+      src.connect(filter).connect(gain).connect(this.master)
+      src.start(t, cosmetic() * 0.15)
+      src.stop(t + 0.12)
+    }
   }
 
   /** Where you are and how it is going, for the ambience and the music. */
