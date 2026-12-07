@@ -921,6 +921,7 @@ export class Person {
     if (b.pose === 'crawl') this.crawl(b)
     else if (b.pose === 'sleep') this.sleep(b)
     else this.gaze(b, dt)
+    this.gesture(b, dt)
     const creeping = !!b.sneak && (b.pose === 'walk' || b.pose === 'stand')
     this.crouch += ((creeping ? 1 : 0) - this.crouch) * (dt <= 0 ? 1 : 1 - Math.exp(-dt * 7))
     if (this.crouch > 0.003) this.creep(this.crouch)
@@ -1057,6 +1058,58 @@ export class Person {
     this.turn('chest', AXIS_Y, this.headYaw * 0.3)
     this.turn('head', AXIS_Y, this.headYaw * 0.7)
     this.turn('head', AXIS_X, this.headPitch)
+  }
+
+  /** How much each hand is talking (right, left), eased in and out. */
+  private handR = 0
+  private handL = 0
+
+  /**
+   * Talking with the hands. While someone speaks standing still, the
+   * forearms come up and beat time with their words: a flick down on the
+   * stressed syllables, a small nod with it. Each phrase picks a hand (the
+   * right more often) or both, and the hands drift between phrases rather
+   * than switching. Laid over the idle, so they still breathe and shift.
+   */
+  private gesture(b: Body, dt: number): void {
+    const free = (b.pose === 'stand' || b.pose === 'talk') && this.shownSpeed < 0.6
+    const talking = free && b.talking
+    const t = this.mouthTime
+    let wantR = 0
+    let wantL = 0
+    if (talking) {
+      const phrase = Math.floor(t / 2.6 + this.glance)
+      const pick = Math.abs(Math.sin(phrase * 12.9898 + this.glance) * 43758.5453) % 1
+      wantR = pick < 0.75 ? 1 : 0
+      wantL = pick > 0.5 ? 1 : 0
+      // A pause between phrases: the hands settle a little.
+      if ((t / 2.6 + this.glance) % 1 > 0.85) {
+        wantR *= 0.45
+        wantL *= 0.45
+      }
+    }
+    const k = dt <= 0 ? 1 : 1 - Math.exp(-dt * 4)
+    this.handR += (wantR - this.handR) * k
+    this.handL += (wantL - this.handL) * k
+    if (this.handR + this.handL < 0.01) return
+    // Stresses fall on the words, as the mouth has them.
+    const words = smooth(-0.9, -0.5, Math.sin(t * 2.3) + Math.sin(t * 3.7 + 1.3) * 0.6)
+    const beat = Math.max(0, Math.sin(t * 4.1 + Math.sin(t * 1.3))) ** 3 * words
+    const lift = 0.85 + 0.2 * Math.sin(t * 1.7 + this.glance)
+    const arm = (side: 'l' | 'r', w: number, phase: number) => {
+      if (w < 0.005) return
+      const out = side === 'l' ? 1 : -1
+      const sway = Math.sin(t * 0.9 + phase)
+      this.turn(`upperarm_${side}`, AXIS_X, -(0.28 + 0.08 * sway) * w)
+      this.turn(`upperarm_${side}`, AXIS_Z, out * (0.14 + 0.06 * sway) * w)
+      this.turn(`lowerarm_${side}`, AXIS_X, -(lift - beat * 0.45) * w)
+      // Palm turned a little up and in, as in an open, explaining hand.
+      this.turn(`hand_${side}`, AXIS_Z, -out * (0.35 + 0.15 * sway) * w)
+    }
+    arm('r', this.handR, 0)
+    arm('l', this.handL, 2.1)
+    this.turn('head', AXIS_X, beat * 0.09 * Math.max(this.handR, this.handL))
+    this.turn('chest', AXIS_Y, (this.handR - this.handL) * 0.06)
   }
 
   /**

@@ -44,6 +44,7 @@ const all: Spec[] = [
   { pose: 'stand', speed: 0, label: 'chaplain', style: { top: HEX.ink, trousers: HEX.ink, hair: HEX.hairGrey, clergy: true } },
   { pose: 'stand', speed: 0, label: 'visitor', style: { top: HEX.dress, skirt: HEX.dress, hair: HEX.hairBlonde, longHair: true } },
   { pose: 'sleep', speed: 0, label: 'sleep' },
+  { pose: 'talk', speed: 0, label: 'talk', style: { talking: true } },
 ]
 const demo = q.get('demo') === 'loco'
 if (demo) {
