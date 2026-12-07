@@ -1,4 +1,4 @@
-import { Color, DataTexture, LinearFilter, RedFormat, ShaderMaterial, Vector2, Vector3 } from 'three'
+import { Color, DataTexture, LinearFilter, RedFormat, ShaderMaterial, Vector2, Vector3, Vector4 } from 'three'
 import { HEX, color } from './palette'
 import { diffuseRamp } from './ramp'
 import { TOON_FRAGMENT, TOON_VERTEX } from '../shaders/toon'
@@ -32,6 +32,20 @@ const sharedWeather = new Vector2(0, 0)
 const openMask = { value: new DataTexture(new Uint8Array([255]), 1, 1, RedFormat) }
 openMask.value.needsUpdate = true
 const mapSize = new Vector2(1, 1)
+
+/** Up to eight officers' torches (x, z, yaw, on) and how dark it is. */
+export const torches = Array.from({ length: 8 }, () => new Vector4())
+export const night = { value: 0 }
+
+/** Points the torches: `list` is up to eight beams; the rest go off. */
+export function setTorches(list: { x: number; z: number; yaw: number }[], darkness: number): void {
+  for (let i = 0; i < 8; i++) {
+    const t = list[i]
+    if (t) torches[i].set(t.x, t.z, t.yaw, 1)
+    else torches[i].w = 0
+  }
+  night.value = darkness
+}
 
 /** How much snow is lying and how wet the ground is, each 0..1. */
 export function setGroundWeather(snow: number, wet: number): void {
@@ -75,6 +89,8 @@ export function createToonMaterial(options: ToonOptions): ShaderMaterial {
       uEmissive: { value: options.emissive ?? 0 },
       uRamp: { value: diffuseRamp },
       uWeather: { value: sharedWeather },
+      uTorch: { value: torches },
+      uNight: night,
       uOpen: openMask,
       uMapSize: { value: mapSize },
     },

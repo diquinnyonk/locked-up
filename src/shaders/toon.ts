@@ -1,4 +1,4 @@
-import { BANDING, FRESNEL, NOISE } from './chunks'
+import { BANDING, FRESNEL, NOISE, TORCH } from './chunks'
 
 /**
  * The Windward toon shader, carried over nearly verbatim, with one addition:
@@ -53,6 +53,7 @@ export const TOON_FRAGMENT = /* glsl */ `
 ${BANDING}
 ${FRESNEL}
 ${NOISE}
+${TORCH}
 
 uniform vec3 uAlbedo;
 uniform vec3 uShadeTint;
@@ -127,6 +128,7 @@ void main() {
   // Lights out dims the world; emissive things (torches, windows, fire)
   // keep their own value through it.
   colour = mix(colour * uWorldTint, albedo, uEmissive);
+  colour += albedo * torchLight(vWorldPos, normal) * (1.0 - uEmissive);
 
   gl_FragColor = vec4(colour, 1.0);
 }

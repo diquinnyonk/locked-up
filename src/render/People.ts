@@ -35,7 +35,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { HEX, color } from '../art/palette'
 import { paint } from '../art/paint'
 import { createToonMaterial, toon } from '../art/toonMaterial'
-import { BANDING, FRESNEL } from '../shaders/chunks'
+import { BANDING, FRESNEL, TORCH } from '../shaders/chunks'
 import { SOLID_LAYER } from './CelPipeline'
 import type { Body } from './Crowd'
 import { BODY_HEIGHT } from './Crowd'
@@ -264,6 +264,7 @@ void main() {
 const FRAGMENT = /* glsl */ `
 ${BANDING}
 ${FRESNEL}
+${TORCH}
 uniform vec3 uShadeTint;
 uniform vec3 uRimColour;
 uniform vec3 uSunDirection;
@@ -290,7 +291,7 @@ void main() {
   float light = bandedDiffuse(normal, uSunDirection);
   vec3 colour = albedo * mix(uShadeTint, vec3(1.0), light);
   colour += uRimColour * fresnel(normal, viewDir, 3.0) * 0.18;
-  gl_FragColor = vec4(colour * uWorldTint, 1.0);
+  gl_FragColor = vec4(colour * uWorldTint + albedo * torchLight(vWorldPos, normal), 1.0);
 }
 `
 
@@ -309,6 +310,8 @@ function personMaterial(): ShaderMaterial {
       uSunDirection: SHARED.uniforms.uSunDirection,
       uWorldTint: SHARED.uniforms.uWorldTint,
       uRamp: SHARED.uniforms.uRamp,
+      uTorch: SHARED.uniforms.uTorch,
+      uNight: SHARED.uniforms.uNight,
     },
   })
 }

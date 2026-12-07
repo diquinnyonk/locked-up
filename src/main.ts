@@ -1,6 +1,6 @@
 import { Color, Vector3 } from 'three'
 import { HEX, SUN_DIRECTION, color } from './art/palette'
-import { setToonSunDirection, setWorldTint } from './art/toonMaterial'
+import { setToonSunDirection, setTorches, setWorldTint } from './art/toonMaterial'
 import { Engine } from './core/Engine'
 import { Pad } from './core/Pad'
 import { rollSecret } from './game/Play'
@@ -102,6 +102,10 @@ try {
 }
 game.input.enabled = false
 let started = false
+const smoothstep01 = (v: number) => {
+  const x = Math.max(0, Math.min(1, v))
+  return x * x * (3 - 2 * x)
+}
 let hitStop = 0
 
 const form = document.getElementById('name-form') as HTMLFormElement
@@ -375,6 +379,16 @@ engine.onUpdate((delta) => {
   tint.copy(day).lerp(night, dark)
   if (game.player.inVent) tint.multiplyScalar(0.42)
   setWorldTint(tint)
+  // After dark the officers carry torches: the eight nearest the player.
+  if (dark > 0.05 && !game.player.inVent) {
+    const me = game.player.body
+    const lit = game.guards
+      .filter((g) => g.ko <= 0 && g.body.visible)
+      .map((g) => ({ x: g.body.x + Math.sin(g.body.yaw) * 0.3, z: g.body.z + Math.cos(g.body.yaw) * 0.3, yaw: g.body.yaw, d: Math.abs(g.body.x - me.x) + Math.abs(g.body.z - me.z) }))
+      .filter((t) => t.d < 40)
+      .sort((a, b) => a.d - b.d)
+    setTorches(lit, smoothstep01((dark - 0.05) / 0.5))
+  } else setTorches([], 0)
   clear.copy(skyDay).lerp(skyNight, dark)
   engine.renderer.setClearColor(clear)
   const hunted = game.alarm.active || game.guards.some((g) => g.chasing)
