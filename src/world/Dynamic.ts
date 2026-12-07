@@ -341,6 +341,7 @@ export class Dynamic {
       for (let i = 0; i < n; i++) this.drops[i * 3 + 1] = -100
     }
     this.splashes!.update(delta, 0.38)
+    this.puffs?.update(delta)
     this.prints!.update(delta, 45)
     this.rain.visible = kind === 'rain'
     this.snow!.visible = kind === 'snow'
@@ -392,6 +393,22 @@ export class Dynamic {
       pos.needsUpdate = true
     }
   }
+
+  /** A breath out on a cold day: a little cloud from the mouth that drifts
+   *  forward, rises, swells and thins away in a second and a half. */
+  breathe(x: number, y: number, z: number, yaw: number): void {
+    if (!this.puffs) {
+      this.puffs = new Puffs(240)
+      this.group.add(this.puffs.points)
+    }
+    const fx = Math.sin(yaw)
+    const fz = Math.cos(yaw)
+    for (let k = 0; k < 5; k++) {
+      const v = 0.8 + cosmetic() * 0.5
+      this.puffs.add(x + fx * 0.05, y, z + fz * 0.05, fx * v + (cosmetic() - 0.5) * 0.15, 0.12 + cosmetic() * 0.1, fz * v + (cosmetic() - 0.5) * 0.15, k * 0.04)
+    }
+  }
+  private puffs: Puffs | null = null
 
   /** A footstep outdoors: in snow it leaves a print (left or right of where
    *  they walk), which fades over the best part of a minute. */
@@ -792,4 +809,86 @@ function footprintGeometry(): BufferGeometry {
   heel.scale(0.13, 0.12, 1).translate(0, -0.13, 0)
   const g = mergeGeometries([sole, heel])!
   return g.rotateX(-Math.PI / 2).rotateY(Math.PI)
+}
+
+/**
+ * Breath on the cold air: soft round puffs, each with a velocity that the
+ * air slows, rising a little, growing as it spreads and fading out.
+ */
+class Puffs {
+  readonly points: Points
+  private readonly pos: BufferAttribute
+  private readonly age: BufferAttribute
+  private readonly vel: Float32Array
+  private next = 0
+  private live = 0
+
+  constructor(private readonly count: number) {
+    const g = new BufferGeometry()
+    this.pos = new BufferAttribute(new Float32Array(count * 3).fill(-100), 3)
+    this.age = new BufferAttribute(new Float32Array(count).fill(1), 1)
+    g.setAttribute('position', this.pos)
+    g.setAttribute('aAge', this.age)
+    this.vel = new Float32Array(count * 3)
+    this.points = new Points(g, puffMaterial())
+    this.points.frustumCulled = false
+    this.points.visible = false
+  }
+
+  /** delay: seconds before it shows (a breath comes out over a moment). */
+  add(x: number, y: number, z: number, vx: number, vy: number, vz: number, delay: number): void {
+    const i = this.next
+    this.next = (i + 1) % this.count
+    this.pos.setXYZ(i, x, y, z)
+    this.vel.set([vx, vy, vz], i * 3)
+    this.age.setX(i, -delay / 1.5)
+    this.live = 1.6
+    this.points.visible = true
+  }
+
+  update(delta: number): void {
+    if (this.live <= 0) return
+    this.live -= delta
+    const p = this.pos.array as Float32Array
+    const a = this.age.array as Float32Array
+    const drag = Math.exp(-delta * 1.4)
+    for (let i = 0; i < this.count; i++) {
+      if (a[i] >= 1) continue
+      a[i] = Math.min(1, a[i] + delta / 1.5)
+      if (a[i] < 0) continue
+      for (let k = 0; k < 3; k++) {
+        p[i * 3 + k] += this.vel[i * 3 + k] * delta
+        this.vel[i * 3 + k] *= drag
+      }
+      p[i * 3 + 1] += 0.06 * delta
+    }
+    this.pos.needsUpdate = true
+    this.age.needsUpdate = true
+    if (this.live <= 0) this.points.visible = false
+  }
+}
+
+function puffMaterial(): ShaderMaterial {
+  return new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    vertexShader: /* glsl */ `
+      attribute float aAge;
+      varying float vAge;
+      void main() {
+        vAge = aAge;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        float across = 0.08 + 0.42 * sqrt(max(aAge, 0.0));
+        gl_PointSize = aAge < 0.0 || aAge >= 1.0 ? 0.0 : across * projectionMatrix[1][1] * 500.0 / -mv.z;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      varying float vAge;
+      void main() {
+        float r = length(gl_PointCoord - 0.5) * 2.0;
+        if (r > 1.0 || vAge < 0.0) discard;
+        float fade = smoothstep(0.0, 0.12, vAge) * (1.0 - vAge) * (1.0 - vAge);
+        gl_FragColor = vec4(0.94, 0.96, 1.0, (1.0 - r * r) * fade * 0.6);
+      }`,
+  })
 }

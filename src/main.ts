@@ -61,6 +61,12 @@ try {
   // anyone else's fading out over a dozen metres. Not on the title screen.
   // Which foot each person put down last, for prints in the snow.
   const leftFoot = new WeakMap<object, boolean>()
+  // Snowy days: breath shows on the cold air outdoors.
+  people.onBreath = (_i, b, at, yaw) => {
+    if (!started || game.weather !== 'snow') return
+    const zone = game.grid.zone(Math.floor(b.x / 2), Math.floor(b.z / 2))
+    if (zone === 'yard' || zone === 'outside') game.dynamic.breathe(at.x, at.y, at.z, yaw)
+  }
   people.onStep = (i, b, strength) => {
     if (!started || game.player.inVent) return
     const out = game.grid.zone(Math.floor(b.x / 2), Math.floor(b.z / 2))

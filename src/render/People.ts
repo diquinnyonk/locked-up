@@ -758,6 +758,12 @@ export class Person {
     if (!b.visible) return
     this.talk(b, delta)
     this.blink(b, delta)
+    // Breathing out: every three seconds or so at rest, faster on the move.
+    this.breathIn -= delta * (1 + this.shownSpeed * 0.4 + (b.talking ? 0.5 : 0))
+    if (this.breathIn <= 0) {
+      this.breathIn += 2.8 + cosmetic() * 0.8
+      this.exhale = b.pose !== 'down' && b.pose !== 'crawl'
+    }
     b.poseTime += delta
     // A blow: kick the flinch spring, bending away from whoever threw it.
     if (b.hit) {
@@ -945,6 +951,20 @@ export class Person {
     const was = this.seen
     this.seen = seen
     if (seen && !was && b.visible) this.pose(b)
+  }
+
+  private breathIn = cosmetic() * 3
+  /** They have just breathed out (cleared once seen). */
+  exhale = false
+
+  /** Where their mouth is in the world. */
+  mouthAt(out: Vector3): Vector3 {
+    return this.mouth.getWorldPosition(out)
+  }
+
+  /** Which way the face points (world yaw), head turn included. */
+  get faceYaw(): number {
+    return this.shownYaw + this.headYaw
   }
 
   /** Seconds until the next blink, and how far into one they are (-1: not). */
@@ -1281,6 +1301,8 @@ export class People {
   private frame = 0
   /** A foot landed: who, and how hard (0..1, a stroll to a sprint). */
   onStep: ((index: number, body: Body, strength: number) => void) | null = null
+  /** They breathed out: where their mouth is, and which way they face. */
+  onBreath: ((index: number, body: Body, mouth: Vector3, yaw: number) => void) | null = null
 
   /** Bodies[0] is the player. Anyone far from them animates less often,
    *  catching up the time they skipped, which nobody can see from the
@@ -1323,6 +1345,10 @@ export class People {
       if (p.footfall > 0) {
         if (p.seen && this.onStep) this.onStep(i, b, p.footfall)
         p.footfall = 0
+      }
+      if (p.exhale) {
+        if (p.seen && b.visible && this.onBreath) this.onBreath(i, b, p.mouthAt(tmpV), p.faceYaw)
+        p.exhale = false
       }
     }
     for (let i = count; i < this.capacity; i++) this.people[i].root.visible = false
