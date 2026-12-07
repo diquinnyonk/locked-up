@@ -8,6 +8,14 @@ import { cosmetic } from '../core/random'
 
 export type Sound = 'clank' | 'fight' | 'throw' | 'alarm' | 'shout' | 'buzz' | 'caught' | 'good' | 'bounce'
 
+/** How a footfall sounds on each kind of ground. */
+const STEP = {
+  floor: { freq: 520, q: 1.4, loud: 0.65, decay: 0.07 },
+  tarmac: { freq: 1400, q: 0.9, loud: 0.5, decay: 0.09 },
+  snow: { freq: 2300, q: 0.7, loud: 0.42, decay: 0.05 },
+  wet: { freq: 3200, q: 0.55, loud: 0.55, decay: 0.12 },
+}
+
 export class Sfx {
   private ctx: AudioContext | null = null
   private master: GainNode | null = null
@@ -34,7 +42,12 @@ export class Sfx {
    * soles on lino are a dull pat; outside on tarmac and grit, brighter and
    * scuffier. Each one is a little different in pitch and weight.
    */
-  step(volume: number, outside: boolean): void {
+  /**
+   * A footfall: heel then toe, from filtered noise. What is underfoot sets
+   * the sound: a dull knock on lino, a scuff on tarmac, a soft crunch in
+   * snow (a little burst of grains, held longer) or a slap on wet ground.
+   */
+  step(volume: number, ground: 'floor' | 'tarmac' | 'snow' | 'wet'): void {
     const ctx = this.ctx
     if (!ctx || !this.master || volume < 0.02) return
     const now = ctx.currentTime
@@ -50,23 +63,27 @@ export class Sfx {
         d[i] = brown * 3 + (cosmetic() * 2 - 1) * 0.25
       }
     }
-    for (const [delay, weight] of [[0, 1], [0.035 + cosmetic() * 0.02, 0.45]] as const) {
+    const kind = STEP[ground]
+    const parts: [number, number][] = [[0, 1], [0.035 + cosmetic() * 0.02, 0.45]]
+    // Snow crunches: the weight settles through it in a few small bursts.
+    if (ground === 'snow') for (let k = 0; k < 3; k++) parts.push([0.05 + k * 0.03 + cosmetic() * 0.02, 0.35 - k * 0.08])
+    for (const [delay, weight] of parts) {
       const src = ctx.createBufferSource()
       src.buffer = this.noise
       src.playbackRate.value = 0.85 + cosmetic() * 0.3
       const filter = ctx.createBiquadFilter()
       filter.type = 'bandpass'
-      filter.frequency.value = (outside ? 1400 : 520) * (0.85 + cosmetic() * 0.3)
-      filter.Q.value = outside ? 0.9 : 1.4
+      filter.frequency.value = kind.freq * (0.85 + cosmetic() * 0.3)
+      filter.Q.value = kind.q
       const gain = ctx.createGain()
       const t = now + delay
-      const peak = volume * weight * (outside ? 0.5 : 0.65)
+      const peak = volume * weight * kind.loud
       gain.gain.setValueAtTime(0.0001, t)
       gain.gain.exponentialRampToValueAtTime(peak, t + 0.006)
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + (outside ? 0.09 : 0.07))
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + kind.decay)
       src.connect(filter).connect(gain).connect(this.master)
       src.start(t, cosmetic() * 0.15)
-      src.stop(t + 0.12)
+      src.stop(t + kind.decay + 0.03)
     }
   }
 

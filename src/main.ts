@@ -95,7 +95,8 @@ try {
     if (d > 12) return
     const near = i === 0 ? 0.55 : 0.4 * (1 - d / 12) ** 2
     const zone = game.grid.zone(Math.floor(b.x / 2), Math.floor(b.z / 2))
-    sfx.step(near * strength, zone === 'yard' || zone === 'outside')
+    const open = zone === 'yard' || zone === 'outside'
+    sfx.step(near * strength, !open ? 'floor' : game.snowLying > 0.5 ? 'snow' : game.wetness > 0.4 ? 'wet' : 'tarmac')
   }
 } catch (e) {
   console.warn('Rigged characters unavailable, keeping the jointed crowd.', e)
