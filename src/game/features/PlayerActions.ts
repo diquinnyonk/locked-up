@@ -1,3 +1,4 @@
+import { strike } from '../../render/Crowd'
 import type { Game } from '../Game'
 import { Guard } from '../../npc/Guard'
 import { GANGS, gangOfWing } from '../../npc/Gangs'
@@ -136,6 +137,8 @@ export class PlayerActions {
       if (g.ko > 0 || !inFront(g.x, g.z)) continue
       const sneak = !g.canSeePlayer() || g.busy
       g.hp -= weapon.damage * (sneak ? 2 : 1)
+      strike(g.body, b, 0.45 + weapon.damage * 0.06)
+      this.game.shake = Math.max(this.game.shake, 0.35)
       if (g.hp <= 0) {
         g.ko = 30
         g.hp = 10
@@ -156,6 +159,8 @@ export class PlayerActions {
     for (const pr of this.game.prisoners) {
       if (pr.ko > 0 || !inFront(pr.x, pr.z)) continue
       const down = pr.hit(weapon.damage, 'player')
+      strike(pr.body, b, 0.45 + weapon.damage * 0.06)
+      this.game.shake = Math.max(this.game.shake, 0.35)
       if (down) this.game.toast(`${pr.name} is out cold.`, 'neutral')
       this.game.lastFightByPlayer = 20
       return

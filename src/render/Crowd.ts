@@ -82,6 +82,18 @@ export interface Body {
   stride: number
   /** Saying something right now: the mouth moves. */
   talking?: boolean
+  /** A blow just landed: how hard (0..1), and where from. The renderer
+   *  takes it (and sets it back to 0) and makes them flinch. */
+  hit?: number
+  hitFromX?: number
+  hitFromZ?: number
+}
+
+/** Marks a blow on someone, from someone, for the renderer to show. */
+export function strike(b: Body, from: { x: number; z: number }, strength: number): void {
+  b.hit = Math.min(1, (b.hit ?? 0) + strength)
+  b.hitFromX = from.x
+  b.hitFromZ = from.z
 }
 
 let looks = mulberry32(1)

@@ -429,6 +429,16 @@ engine.onUpdate((delta) => {
     lookAt.lerp(camTarget, snap ? 1 : ease(10 * rate, delta))
     snap = false
     cam.lookAt(lookAt)
+    // A blow given or taken jolts the camera: trauma squared, so a light
+    // tap is a nudge and a real hit a shake, on smooth noise, not jitter.
+    const trauma = game.shake * game.shake
+    if (trauma > 0.001) {
+      const t = performance.now() / 1000
+      const n = (k: number) => Math.sin(t * 37 + k) * 0.6 + Math.sin(t * 61 + k * 2.3) * 0.4
+      cam.position.x += n(1) * trauma * 0.45
+      cam.position.y += n(2) * trauma * 0.3
+      cam.rotateZ(n(3) * trauma * 0.025)
+    }
   }
   if (Math.abs(cam.fov - fov) > 0.01) {
     cam.fov = fov

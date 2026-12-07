@@ -1,7 +1,7 @@
 import { type Object3D, type Scene } from 'three'
 import { HEX } from '../art/palette'
 import { Input } from '../core/Input'
-import { type Body, Crowd, makeBody, seedLooks } from '../render/Crowd'
+import { type Body, Crowd, makeBody, seedLooks, strike } from '../render/Crowd'
 import { Guard, type GuardRole } from '../npc/Guard'
 import { ATTEMPTS_PER_ROUND, METHOD_NAMES, type Method, type Mode, PrisonMemory, ROUNDS } from '../npc/Memory'
 import { Prisoner } from '../npc/Prisoner'
@@ -443,6 +443,8 @@ export class Game implements World {
     if (this.over || this.player.health <= 0) return
     this.player.health -= amount
     this.flash = Math.max(this.flash, 0.5)
+    strike(this.player.body, by.body, 0.35 + amount * 0.03)
+    this.shake = Math.max(this.shake, Math.min(1, 0.45 + amount * 0.025))
     if (this.player.health <= 0) {
       this.player.health = 0
       const gang = by instanceof Prisoner ? by.gang : null
@@ -472,6 +474,8 @@ export class Game implements World {
 
   /** Red flash for the UI, decays per frame. */
   flash = 0
+  /** Camera shake from a blow given or taken (0..1), decays per frame. */
+  shake = 0
   /** Hard mode: no sight-cone guide, and officers spot you faster. */
   /** Difficulty. Setting it also sets how many attempts you get. */
   private modeValue: Mode = 'normal'
@@ -777,6 +781,7 @@ export class Game implements World {
       if (this.pendingRelease <= 0) this.release()
     }
     this.flash = Math.max(0, this.flash - delta * 1.5)
+    this.shake = Math.max(0, this.shake - delta * 2.2)
 
     // Sleeping fast-forwards the night.
     this.clock.speed = this.sleeping ? 25 : 1

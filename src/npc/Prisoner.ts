@@ -1,5 +1,5 @@
 import { HEX } from '../art/palette'
-import { type Body, type Pose, makeBody } from '../render/Crowd'
+import { type Body, type Pose, makeBody, strike } from '../render/Crowd'
 import type { ItemId } from '../game/Items'
 import { type CellInfo, type Door, TILE, blockOfZone } from '../world/Grid'
 import { prisonerName, voiceSlug } from './names'
@@ -158,6 +158,7 @@ export class Prisoner extends Agent {
   /** Hit by someone. Returns true if that put them down. */
   hit(damage: number, by: Prisoner | 'player'): boolean {
     this.hp -= damage
+    if (by !== 'player') strike(this.body, by.body, 0.3 + damage * 0.08)
     this.lastHitByPlayer = by === 'player'
     if (by === 'player') {
       this.grudge = Math.min(1, this.grudge + 0.25)

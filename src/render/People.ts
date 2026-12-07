@@ -583,6 +583,15 @@ export class Person {
   private lastX = NaN
   private lastZ = NaN
   private lastPose = ''
+  /** The player's body: their punches start when the button is pressed. */
+  isPlayer = false
+  private lastPoseTime = 0
+  private combo = 0
+  /** A flinch from a blow: how far the upper body is knocked (radians),
+   *  its speed, and which way (model space). */
+  private flinch = 0
+  private flinchVel = 0
+  private readonly flinchAxis = new Vector3(1, 0, 0)
   /** How hard a foot landed since People last asked (0: none). */
   footfall = 0
   /** The fight's current move, and when it began. */
@@ -658,6 +667,19 @@ export class Person {
   /** A fight is a round of whole moves with a breath of guard between,
    *  not clips cut off half way through a punch. */
   private fight(b: Body): void {
+    if (this.isPlayer) {
+      // Your swing begins the moment you press the button (which resets
+      // poseTime), cycling punch, other punch, kick; then you hold guard.
+      if (b.poseTime < this.lastPoseTime - 0.02) this.combo = (this.combo + 1) % 3
+      this.lastPoseTime = b.poseTime
+      const attack = FIGHT[this.combo * 2]
+      const clip = b.poseTime < attack.len ? attack.clip : 'Unarmed_Idle'
+      const fresh = clip !== this.move
+      this.move = clip
+      this.fade = 0.08
+      this.ask(clip, 1, { restart: fresh && clip !== 'Unarmed_Idle', timeScale: clip === 'Unarmed_Idle' ? 1 : attack.rate * 1.15 })
+      return
+    }
     let t = (b.poseTime + this.fightOffset) % FIGHT_ROUND
     let move = FIGHT[0]
     for (const m of FIGHT) {
@@ -679,6 +701,26 @@ export class Person {
     if (!b.visible) return
     this.talk(b, delta)
     b.poseTime += delta
+    // A blow: kick the flinch spring, bending away from whoever threw it.
+    if (b.hit) {
+      const dx = b.x - (b.hitFromX ?? b.x)
+      const dz = b.z - (b.hitFromZ ?? b.z - 1)
+      const d = Math.hypot(dx, dz) || 1
+      const c = Math.cos(this.shownYaw)
+      const sn = Math.sin(this.shownYaw)
+      // The push in the body's own frame; the axis that tips the top that way.
+      const lx = (dx * c - dz * sn) / d
+      const lz = (dx * sn + dz * c) / d
+      this.flinchAxis.set(lz, 0, -lx).normalize()
+      this.flinchVel += 9 * b.hit
+      b.hit = 0
+    }
+    if (this.flinch !== 0 || this.flinchVel !== 0) {
+      const h = Math.min(delta, 1 / 30)
+      this.flinchVel += (-220 * this.flinch - 13 * this.flinchVel) * h
+      this.flinch += this.flinchVel * h
+      if (Math.abs(this.flinch) < 1e-4 && Math.abs(this.flinchVel) < 1e-3) this.flinch = this.flinchVel = 0
+    }
     b.stride += b.speed * delta * 3.2
     const s = (BODY_HEIGHT / MODEL_HEIGHT) * b.height
     this.root.scale.set(s * (0.85 + b.build * 0.15), s, s * (0.9 + b.build * 0.1))
@@ -816,6 +858,11 @@ export class Person {
     this.owed = 0
     if (b.pose === 'crawl') this.crawl(b)
     else this.gaze(b, dt)
+    if (this.flinch !== 0 && b.pose !== 'down' && b.pose !== 'sleep') {
+      this.turn('hips', this.flinchAxis, this.flinch * 0.25)
+      this.turn('chest', this.flinchAxis, this.flinch * 0.6)
+      this.turn('head', this.flinchAxis, this.flinch * 0.55)
+    }
   }
 
   /**
@@ -975,6 +1022,7 @@ export class People {
       const d = focus ? Math.abs(b.x - focus.x) + Math.abs(b.z - focus.z) : 0
       const every = d > 80 ? 6 : d > 40 ? 3 : 1
       const p = this.people[i]
+      p.isPlayer = i === 0
       // Who they look at: near people watch the player go by; the player
       // looks at whoever is nearest ahead of them.
       p.hasTarget = false
