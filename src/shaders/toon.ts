@@ -1,4 +1,4 @@
-import { BANDING, FRESNEL } from './chunks'
+import { BANDING, FRESNEL, NOISE } from './chunks'
 
 /**
  * The Windward toon shader, carried over nearly verbatim, with one addition:
@@ -52,6 +52,7 @@ void main() {
 export const TOON_FRAGMENT = /* glsl */ `
 ${BANDING}
 ${FRESNEL}
+${NOISE}
 
 uniform vec3 uAlbedo;
 uniform vec3 uShadeTint;
@@ -62,6 +63,11 @@ uniform float uRimStrength;
 uniform float uRimPower;
 uniform float uSpecStrength;
 uniform float uEmissive;
+// Weather on open ground: x is how much snow is lying (0..1), y how wet it
+// is after rain. uOpen says, per map tile, whether it is under the sky.
+uniform vec2 uWeather;
+uniform sampler2D uOpen;
+uniform vec2 uMapSize;
 
 varying vec3 vWorldNormal;
 varying vec3 vWorldPos;
@@ -86,6 +92,24 @@ void main() {
   albedo *= vInstanceTint;
   #endif
 
+  float wetSpec = 0.0;
+  if (uWeather.x + uWeather.y > 0.001 && uEmissive < 0.5) {
+    float open = smoothstep(0.55, 0.95, texture2D(uOpen, vWorldPos.xz / uMapSize).r);
+    // Ground, kerbs and benches; not the tops of officers' caps.
+    float up = smoothstep(0.55, 0.9, normal.y) * (1.0 - smoothstep(1.1, 1.3, vWorldPos.y));
+    // Snow settles first in patches, then everywhere; thinner where it
+    // drifts, so the cover is never one flat sheet.
+    float drift = fbm(vWorldPos.xz * 0.35) * 0.75 + valueNoise(vWorldPos.xz * 2.7) * 0.25;
+    float snow = open * up * smoothstep(drift - 0.05, drift + 0.05, uWeather.x * 1.05 - 0.12);
+    // A little of the ground shows through where it lies thin.
+    albedo = mix(albedo, vec3(0.82, 0.85, 0.9) * (0.93 + 0.1 * drift), snow * (0.86 + 0.14 * smoothstep(0.3, 0.7, drift)));
+    // Rain darkens the ground and gives it a sheen; puddles where it dips.
+    float wet = open * up * uWeather.y * (1.0 - snow);
+    float puddle = smoothstep(0.58, 0.66, fbm(vWorldPos.xz * 0.22 + 7.0));
+    albedo *= 1.0 - wet * (0.22 + 0.18 * puddle);
+    wetSpec = wet * (0.25 + 0.55 * puddle);
+  }
+
   float light = bandedDiffuse(normal, uSunDirection);
 
   // Shadow side tinted toward the cool shade colour rather than to black.
@@ -94,6 +118,8 @@ void main() {
   vec3 halfVector = normalize(uSunDirection + viewDir);
   float spec = pow(max(dot(normal, halfVector), 0.0), 32.0);
   colour += uRimColour * crispStep(0.55, spec) * uSpecStrength;
+  // Wet ground catches the sky, brightest looking along it.
+  colour += uRimColour * wetSpec * (0.12 + 0.6 * pow(1.0 - max(dot(normal, viewDir), 0.0), 3.0));
 
   float rim = fresnel(normal, viewDir, uRimPower);
   colour += uRimColour * rim * uRimStrength;

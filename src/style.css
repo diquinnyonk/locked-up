@@ -518,6 +518,8 @@ body.bigmap #mapbtn {
   font: 800 1.4rem var(--display);
   text-transform: uppercase;
   color: var(--paper);
+  /* Stays readable over snow and floodlit ground. */
+  text-shadow: 0 1px 0 rgba(16, 20, 26, 0.85), 0 0 6px rgba(16, 20, 26, 0.55);
 }
 
 #toasts {

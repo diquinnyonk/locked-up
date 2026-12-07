@@ -9,7 +9,8 @@ import { GANGS, GANG_IDS, type GangId, gangOfWing } from '../npc/Gangs'
 import type { Lure, Noise, PlayerView, Riot, SickCall, World } from '../npc/World'
 import { buildPrison, type Fixtures } from '../world/Build'
 import { CONE_FRONT_RAYS, CONE_RAYS, Dynamic } from '../world/Dynamic'
-import { BLOCKS, type Door, type Grate, Grid, PLAYER_CELL, TILE, Tile, blockOfZone, tileCentre, wingPost, worldToTile } from '../world/Grid'
+import { BLOCKS, type Door, type Grate, Grid, MAP_H, MAP_W, PLAYER_CELL, TILE, Tile, blockOfZone, tileCentre, wingPost, worldToTile } from '../world/Grid'
+import { setGroundWeather, setOpenGround } from '../art/toonMaterial'
 import { Collision, type Separable } from '../world/Collision'
 import { Clock, RESTRICTED, allowedZones } from './Clock'
 import { type DayEvent, Events, type Weather, isVisitingDay, weatherSteps } from './Events'
@@ -243,6 +244,7 @@ export class Game implements World {
     this.fixtures = built.fixtures
     scene.add(built.group)
     this.dynamic = new Dynamic(this.grid)
+    this.markOpenGround()
     scene.add(this.dynamic.group)
     this.grates = this.grid.grates
     this.doors = new Doors(this.grid, this.clock, () => this.guards)
@@ -857,6 +859,12 @@ export class Game implements World {
       flagAt: this.fixtures.flagpole,
     })
     const pb = this.player.body
+    // Snow settles over a minute or so and lies a while after it stops;
+    // rain wets the ground faster than it dries.
+    const w = this.weather
+    this.snowLying = Math.max(0, Math.min(1, this.snowLying + (w === 'snow' ? delta / 50 : -delta / 120)))
+    this.wetness = Math.max(0, Math.min(1, this.wetness + (w === 'rain' ? delta / 15 : -delta / 150)))
+    setGroundWeather(this.snowLying, this.wetness)
     this.dynamic.setChristmas(this.season === 'christmas')
     this.dynamic.updateWeather(this.weather, pb.x, pb.z, delta, (x, z) => {
       const zone = this.grid.zone(Math.floor(x / TILE), Math.floor(z / TILE))
@@ -1594,6 +1602,26 @@ export class Game implements World {
 
   get weather(): Weather {
     return this.events.weather
+  }
+
+  /** How much snow is lying on open ground, and how wet it is (0..1). */
+  snowLying = 0
+  wetness = 0
+
+  /** Tells the shaders which tiles are under the sky: the yard and the
+   *  world outside, and the tops of walls that stand beside them. */
+  private markOpenGround(): void {
+    const open = new Uint8Array(MAP_W * MAP_H)
+    const sky = (tx: number, ty: number) => {
+      const z = this.grid.zone(tx, ty)
+      return z === 'yard' || z === 'outside'
+    }
+    for (let ty = 0; ty < MAP_H; ty++)
+      for (let tx = 0; tx < MAP_W; tx++) {
+        const solidBeside = this.grid.tile(tx, ty) === Tile.Solid && (sky(tx + 1, ty) || sky(tx - 1, ty) || sky(tx, ty + 1) || sky(tx, ty - 1))
+        open[ty * MAP_W + tx] = sky(tx, ty) || solidBeside ? 255 : 0
+      }
+    setOpenGround(open, MAP_W, MAP_H, MAP_W * TILE, MAP_H * TILE)
   }
 
   /** December: snow, a tree in the canteen, the panto on Saturdays. Set by the page. */

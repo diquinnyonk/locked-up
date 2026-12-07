@@ -1,4 +1,4 @@
-import { Color, ShaderMaterial, Vector3 } from 'three'
+import { Color, DataTexture, LinearFilter, RedFormat, ShaderMaterial, Vector2, Vector3 } from 'three'
 import { HEX, color } from './palette'
 import { diffuseRamp } from './ramp'
 import { TOON_FRAGMENT, TOON_VERTEX } from '../shaders/toon'
@@ -27,6 +27,29 @@ export function setToonSunDirection(direction: Vector3): void {
   sharedSunDirection.copy(direction)
 }
 
+/** Snow lying (x) and wet ground (y) on open ground, shared by every surface. */
+const sharedWeather = new Vector2(0, 0)
+const openMask = { value: new DataTexture(new Uint8Array([255]), 1, 1, RedFormat) }
+openMask.value.needsUpdate = true
+const mapSize = new Vector2(1, 1)
+
+/** How much snow is lying and how wet the ground is, each 0..1. */
+export function setGroundWeather(snow: number, wet: number): void {
+  sharedWeather.set(snow, wet)
+}
+
+/** Which tiles are under the open sky (one byte each, 255 open), and the
+ *  map's size in world units, so weather lands only there. */
+export function setOpenGround(open: Uint8Array, w: number, h: number, worldW: number, worldH: number): void {
+  const t = new DataTexture(open, w, h, RedFormat)
+  t.magFilter = LinearFilter
+  t.minFilter = LinearFilter
+  t.needsUpdate = true
+  openMask.value.dispose()
+  openMask.value = t
+  mapSize.set(worldW, worldH)
+}
+
 /** Day, night and the vents all write through this one colour. */
 export function setWorldTint(tint: Color): void {
   sharedWorldTint.copy(tint)
@@ -51,6 +74,9 @@ export function createToonMaterial(options: ToonOptions): ShaderMaterial {
       uSpecStrength: { value: options.specStrength ?? 0.1 },
       uEmissive: { value: options.emissive ?? 0 },
       uRamp: { value: diffuseRamp },
+      uWeather: { value: sharedWeather },
+      uOpen: openMask,
+      uMapSize: { value: mapSize },
     },
   })
 }
