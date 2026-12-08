@@ -8,7 +8,7 @@
  *   npx tsx scripts/dev/jerk.ts
  */
 import { Quaternion } from 'three'
-import { makeBody, type Pose } from '../../src/render/Crowd'
+import { type Body, makeBody, type Pose } from '../../src/render/Crowd'
 import { Person } from '../../src/render/People'
 import { mulberry32 } from '../../src/core/random'
 
@@ -20,7 +20,7 @@ const p = new Person()
 const b = makeBody({})
 p.dress(b, 0)
 const dt = 1 / 60
-type Step = { until: number; speed: number; pose?: Pose; yaw?: number }
+type Step = { until: number; speed: number; pose?: Pose; yaw?: number; style?: Partial<Body> }
 const script: Step[] = [
   { until: 1, speed: 0 },
   { until: 2.5, speed: 2 },
@@ -39,18 +39,40 @@ const script: Step[] = [
   { until: 14.6, speed: 0 },
   { until: 16.5, speed: 0, pose: 'down' }, // knocked down
   { until: 18.5, speed: 0 }, // and up again
+  // The laid-over poses, each in and out of a walk.
+  { until: 20.5, speed: 0, pose: 'sit', style: { eating: true } },
+  { until: 21.2, speed: 2 },
+  { until: 23.5, speed: 0, pose: 'stand', style: { drill: 1 } },
+  { until: 24.2, speed: 2 },
+  { until: 26.5, speed: 0, pose: 'stand', style: { drill: 2 } },
+  { until: 27.2, speed: 2 },
+  { until: 29.5, speed: 0, pose: 'search' },
+  { until: 30.2, speed: 2 },
+  { until: 32, speed: 0, pose: 'wave' },
+  { until: 32.7, speed: 2 },
+  { until: 37, speed: 0, pose: 'stand', style: { uniform: true } }, // long enough to settle into a stance
+  { until: 38, speed: 2, style: { torch: true } },
+  { until: 39.5, speed: 0, pose: 'stand', style: { torch: true } },
+  { until: 41, speed: 0, pose: 'fight', style: { torch: true } },
+  { until: 43, speed: 0, pose: 'sit' }, // long enough to settle back or lean
+  { until: 44, speed: 2 },
 ]
+const END = script[script.length - 1].until
+const plain = { eating: false, drill: 0, torch: false, uniform: false }
 const hist: Map<string, Quaternion>[] = []
 const q = new Quaternion()
 const mid = new Quaternion()
 const kinks: { t: number; bone: string; d: number; pose: string }[] = []
 let t = 0
 const poses: string[] = []
-for (; t < 18.5; t += dt) {
+for (; t < END; t += dt) {
   const s = script.find((x) => t < x.until)!
   // Speed eases as the game's own movement does.
   b.speed += (s.speed - b.speed) * Math.min(1, dt * 10)
-  b.pose = s.pose ?? 'walk'
+  const pose = s.pose ?? 'walk'
+  b.poseTime = pose === b.pose ? b.poseTime + dt : 0
+  b.pose = pose
+  Object.assign(b, plain, s.style)
   if (s.yaw != null) b.yaw += (s.yaw - b.yaw) * Math.min(1, dt * 12)
   b.x += Math.sin(b.yaw) * b.speed * dt
   b.z += Math.cos(b.yaw) * b.speed * dt

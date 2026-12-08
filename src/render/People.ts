@@ -810,7 +810,6 @@ export class Person {
     this.root.visible = b.visible
     this.extras.shiv.visible = b.shiv
     this.extras.handset.visible = !b.shiv && b.pose === 'phone'
-    this.extras.torch.visible = this.carrying(b)
     this.extras.spoon.visible = !b.shiv && ((b.pose === 'sit' && !!b.eating) || (b.pose === 'search' && !!b.digging))
     if (!b.visible) return
     this.talk(b, delta)
@@ -1034,21 +1033,30 @@ export class Person {
     else this.gaze(b, dt)
     this.gesture(b, dt)
     this.rest(b, dt)
-    if (b.pose === 'sit' && b.eating) this.eat(b)
+    this.life += dt
+    let w = 0
+    w = this.layer('eat', b.pose === 'sit' && !!b.eating, dt, 2.5)
+    if (w > 0) this.scaled(w, () => this.eat())
+    else this.chewing = false
     this.seated(b, dt)
-    if (b.pose === 'search' && !b.digging) this.rummage(b, dt)
-    else this.handsOn = 0
-    if (this.carrying(b)) this.shine(b)
-    if (b.pose === 'cuffed') this.cuffed(b)
-    if (b.pose === 'wave') {
-      if (b.climbing) this.climb(b)
-      else this.waving(b, dt)
-    } else this.waveIn = 0
-    const drilling = b.pose === 'stand' && !!b.drill && this.shownSpeed < 0.3
-    this.workout = dt <= 0 ? (drilling ? 1 : 0) : clamp(this.workout + (drilling ? dt : -dt) * 2, 0, 1)
-    if (this.workout > 0.002) this.exercise(b, ease(this.workout))
-    if (b.pose === 'phone') this.call(b, dt)
-    else this.onPhone = 0
+    // Each of these comes in and goes out on its own eased weight, so
+    // nothing snaps when the pose changes under it.
+    w = this.layer('rummage', b.pose === 'search' && !b.digging, dt, 3)
+    if (w > 0) this.rummage(w)
+    w = this.layer('torch', this.carrying(b), dt, 3)
+    this.extras.torch.visible = w > 0.4
+    if (w > 0) this.scaled(w, () => this.shine())
+    w = this.layer('cuffed', b.pose === 'cuffed', dt, 3)
+    if (w > 0) this.scaled(w, () => this.cuffed())
+    w = this.layer('wave', b.pose === 'wave' && !b.climbing, dt, 3)
+    if (w > 0) this.waving(w)
+    w = this.layer('climb', b.pose === 'wave' && !!b.climbing, dt, 4)
+    if (w > 0) this.scaled(w, () => this.climb())
+    if (b.drill) this.drill = b.drill
+    w = this.layer('drill', b.pose === 'stand' && !!b.drill && this.shownSpeed < 0.3, dt, 2)
+    if (w > 0) this.exercise(w)
+    w = this.layer('phone', b.pose === 'phone', dt, 2.5)
+    if (w > 0) this.call(w)
     // Kneeling to dig eases in and out like any other blend.
     const kneel = b.pose === 'search' && !!b.digging
     this.kneel += ((kneel ? 1 : 0) - this.kneel) * (dt <= 0 ? 1 : 1 - Math.exp(-dt * 4))
@@ -1164,6 +1172,7 @@ export class Person {
   /** Turns a bone about one of the character's own axes (model space:
    *  +y up, +z forward), whatever its parents are doing. */
   private turn(name: string, axis: Vector3, angle: number): void {
+    angle *= this.k
     const bone = this.bones[BONE_INDEX.get(boneName(name))!]
     if (!this.posed.has(bone)) this.posed.set(bone, bone.quaternion.clone())
     // The parent's rotation relative to the character, from the local
@@ -1278,9 +1287,9 @@ export class Person {
    * head dipping to meet it), a moment, back down; chewing between
    * mouthfuls. Each at their own pace, with the other forearm on the table.
    */
-  private eat(b: Body): void {
+  private eat(): void {
     const len = 4.2 / this.tempo
-    const ph = ((b.poseTime + this.glance) % len) / len
+    const ph = ((this.life + this.glance) % len) / len
     // 0..1: how far up the spoon is.
     const up = ph < 0.18 ? 0 : ph < 0.36 ? ease((ph - 0.18) / 0.18) : ph < 0.48 ? 1 : ph < 0.68 ? 1 - ease((ph - 0.48) / 0.2) : 0
     const scoop = ph < 0.18 ? Math.sin((ph / 0.18) * Math.PI) : 0
@@ -1367,18 +1376,14 @@ export class Person {
 
   private kneel = 0
 
-  private workout = 0
-  private waveIn = 0
 
   /**
    * A wave: the right arm up, elbow out, the forearm upright and swinging
    * from the elbow, the hand loose; the head tilts a little with it and
    * the other arm hangs easy. It starts with the hand coming up, not there.
    */
-  private waving(b: Body, dt: number): void {
-    this.waveIn = dt <= 0 ? 1 : Math.min(1, this.waveIn + dt * 3)
-    const w = ease(this.waveIn)
-    const t = b.poseTime * this.tempo + this.glance
+  private waving(w: number): void {
+    const t = this.life * this.tempo + this.glance
     const swing = Math.sin(t * 7.5)
     this.turn('upperarm_r', AXIS_Z, -1.4 * w)
     this.turn('upperarm_r', AXIS_X, -0.25 * w)
@@ -1393,8 +1398,8 @@ export class Person {
    * to the chest while the other goes up; the knees come up in turn to
    * walk the feet up the wall; the head tipped back to see the top.
    */
-  private climb(b: Body): void {
-    const t = b.poseTime * 2.4
+  private climb(): void {
+    const t = this.life * 2.4
     for (const [side, ph] of [['r', 0], ['l', Math.PI]] as const) {
       const reach = 0.5 + 0.5 * Math.sin(t + ph)
       this.turn(`upperarm_${side}`, AXIS_X, -(1.7 + 1.0 * reach))
@@ -1413,9 +1418,9 @@ export class Person {
    * fists up to the shoulders one arm at a time, elbows tucked, the body
    * rocking a touch with the effort. Each at their own pace.
    */
-  private exercise(b: Body, w: number): void {
-    const t = b.poseTime * this.tempo + this.glance
-    if (b.drill === 1) {
+  private exercise(w: number): void {
+    const t = this.life * this.tempo + this.glance
+    if (this.drill === 1) {
       const ph = (t / 2.2) % 1
       // Down slowly, a pause, up faster.
       const d = ph < 0.5 ? ease(ph / 0.5) : ph < 0.6 ? 1 : ph < 0.85 ? 1 - ease((ph - 0.6) / 0.25) : 0
@@ -1456,8 +1461,8 @@ export class Person {
    * the shoulders hunched forward and the head down, with only a glance up
    * now and then.
    */
-  private cuffed(b: Body): void {
-    const up = Math.max(0, Math.sin(b.poseTime * 0.5 + this.glance)) ** 6
+  private cuffed(): void {
+    const up = Math.max(0, Math.sin(this.life * 0.5 + this.glance)) ** 6
     for (const [side, out] of [['r', -1], ['l', 1]] as const) {
       this.turn(`upperarm_${side}`, AXIS_X, 0.5)
       this.turn(`upperarm_${side}`, AXIS_Z, -out * 0.05)
@@ -1466,6 +1471,31 @@ export class Person {
     }
     this.turn('chest', AXIS_X, 0.12)
     this.turn('head', AXIS_X, 0.28 - 0.3 * up)
+  }
+
+  /** A clock that never resets, for the laid-over poses' rhythms: they
+   *  keep their place while fading out after the pose has changed. */
+  private life = cosmetic() * 50
+  /** How far in each laid-over pose is (0..1, before easing). */
+  private readonly layers = new Map<string, number>()
+  /** The workout last asked for, kept while it fades out. */
+  private drill = 0
+  /** Scales every turn while a layer fades (see `scaled`). */
+  private k = 1
+
+  /** Moves a layer's weight towards on or off at `rate` per second; eased. */
+  private layer(key: string, on: boolean, dt: number, rate: number): number {
+    let v = this.layers.get(key) ?? 0
+    v = dt <= 0 ? (on ? 1 : 0) : clamp(v + (on ? dt : -dt) * rate, 0, 1)
+    this.layers.set(key, v)
+    return v < 0.002 ? 0 : ease(v)
+  }
+
+  /** Runs a pose written at full strength at a fraction of it. */
+  private scaled(w: number, pose: () => void): void {
+    this.k = w
+    pose()
+    this.k = 1
   }
 
   /** Holding a torch now: walking or standing about, not fighting or searching. */
@@ -1478,8 +1508,8 @@ export class Person {
    * steady while the upper arm still swings a touch with the stride; it
    * sweeps slowly side to side as they look about.
    */
-  private shine(b: Body): void {
-    const sweep = Math.sin(b.poseTime * 0.6 + this.glance) * 0.18
+  private shine(): void {
+    const sweep = Math.sin(this.life * 0.6 + this.glance) * 0.18
     this.turn('upperarm_r', AXIS_X, -0.25)
     this.turn('upperarm_r', AXIS_Z, 0.1)
     this.turn('lowerarm_r', AXIS_X, -0.2)
@@ -1534,7 +1564,6 @@ export class Person {
     }
   }
 
-  private handsOn = 0
 
   /**
    * Hands-on work in front of them at waist height: going through a bag or
@@ -1543,10 +1572,8 @@ export class Person {
    * following whichever is busy; every few seconds they straighten, look at
    * what they found and go back in.
    */
-  private rummage(b: Body, dt: number): void {
-    this.handsOn = dt <= 0 ? 1 : Math.min(1, this.handsOn + dt * 3)
-    const w = ease(this.handsOn)
-    const t = b.poseTime * this.tempo + this.glance
+  private rummage(w: number): void {
+    const t = this.life * this.tempo + this.glance
     // A look every five seconds or so: up, the right hand lifted to see.
     const cyc = (t / 5.2) % 1
     const look = cyc > 0.78 ? Math.sin(((cyc - 0.78) / 0.22) * Math.PI) : 0
@@ -1572,7 +1599,6 @@ export class Person {
       this.turn(`hand_${side}`, AXIS_X, (0.3 * k - feel * 2) * w)
     }
   }
-  private onPhone = 0
 
   /**
    * On the payphone: the receiver up at the ear, elbow out, the head tilted
@@ -1580,10 +1606,8 @@ export class Person {
    * and then comes up to make a point, and every so often they glance round
    * to see who is listening.
    */
-  private call(b: Body, dt: number): void {
-    this.onPhone = dt <= 0 ? 1 : Math.min(1, this.onPhone + dt * 2.5)
-    const w = ease(this.onPhone)
-    const t = b.poseTime * this.tempo + this.glance
+  private call(w: number): void {
+    const t = this.life * this.tempo + this.glance
     const point = Math.max(0, Math.sin(t * 0.7)) ** 4
     const beat = Math.max(0, Math.sin(t * 4.3)) ** 2 * point
     this.turn('upperarm_r', AXIS_X, -0.35 * w)
