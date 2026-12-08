@@ -1039,6 +1039,9 @@ export class Person {
     else this.handsOn = 0
     if (this.carrying(b)) this.shine(b)
     if (b.pose === 'cuffed') this.cuffed(b)
+    const drilling = b.pose === 'stand' && !!b.drill && this.shownSpeed < 0.3
+    this.workout = dt <= 0 ? (drilling ? 1 : 0) : clamp(this.workout + (drilling ? dt : -dt) * 2, 0, 1)
+    if (this.workout > 0.002) this.exercise(b, ease(this.workout))
     if (b.pose === 'phone') this.call(b, dt)
     else this.onPhone = 0
     // Kneeling to dig eases in and out like any other blend.
@@ -1302,7 +1305,7 @@ export class Person {
    * laid over the idle so the breathing still shows.
    */
   private rest(b: Body, dt: number): void {
-    const still = (b.pose === 'stand' || b.pose === 'talk') && this.shownSpeed < 0.15 && !b.sneak && this.handR + this.handL < 0.05
+    const still = (b.pose === 'stand' || b.pose === 'talk') && this.shownSpeed < 0.15 && !b.sneak && !b.drill && this.handR + this.handL < 0.05
     let want = 0
     if (b.stance !== undefined) want = b.stance
     else if (still && b.poseTime > 2.5 && !this.isPlayer) {
@@ -1358,6 +1361,52 @@ export class Person {
   }
 
   private kneel = 0
+
+  private workout = 0
+
+  /**
+   * The gym. Squats: arms out straight ahead for balance, down until the
+   * thighs are near level, a breath at the bottom, drive back up. Curls:
+   * fists up to the shoulders one arm at a time, elbows tucked, the body
+   * rocking a touch with the effort. Each at their own pace.
+   */
+  private exercise(b: Body, w: number): void {
+    const t = b.poseTime * this.tempo + this.glance
+    if (b.drill === 1) {
+      const ph = (t / 2.2) % 1
+      // Down slowly, a pause, up faster.
+      const d = ph < 0.5 ? ease(ph / 0.5) : ph < 0.6 ? 1 : ph < 0.85 ? 1 - ease((ph - 0.6) / 0.25) : 0
+      const k = d * w
+      const footY = () => Math.min(this.boneWorld('foot_l').y, this.boneWorld('foot_r').y)
+      const before = footY()
+      this.turn('upperleg_l', AXIS_X, -1.25 * k)
+      this.turn('upperleg_r', AXIS_X, -1.25 * k)
+      this.turn('lowerleg_l', AXIS_X, 1.6 * k)
+      this.turn('lowerleg_r', AXIS_X, 1.6 * k)
+      this.turn('foot_l', AXIS_X, -0.35 * k)
+      this.turn('foot_r', AXIS_X, -0.35 * k)
+      this.turn('spine', AXIS_X, 0.35 * k)
+      this.turn('head', AXIS_X, -0.3 * k)
+      for (const side of ['l', 'r'] as const) {
+        this.turn(`upperarm_${side}`, AXIS_X, -(0.4 + 1.0 * d) * w)
+        this.turn(`lowerarm_${side}`, AXIS_X, -0.15 * w)
+      }
+      this.root.position.y -= footY() - before
+    } else {
+      const ph = (t / 2.6) % 1
+      const rep = (p: number) => (p < 0.5 ? Math.sin(p * Math.PI * 2) ** 2 : 0)
+      const r = rep(ph)
+      const l = rep((ph + 0.5) % 1)
+      for (const [side, k, out] of [['r', r, -1], ['l', l, 1]] as const) {
+        this.turn(`upperarm_${side}`, AXIS_X, (-0.08 - 0.12 * k) * w)
+        this.turn(`upperarm_${side}`, AXIS_Z, -out * 0.2 * w)
+        this.turn(`lowerarm_${side}`, AXIS_X, -(0.35 + 1.9 * k) * w)
+        this.turn(`lowerarm_${side}`, AXIS_Z, out * 0.8 * k * w)
+      }
+      this.turn('spine', AXIS_X, -0.05 * (r + l) * w)
+      this.turn('head', AXIS_X, -0.06 * (r + l) * w)
+    }
+  }
 
   /**
    * Cuffed: wrists together behind the back, so the arms no longer swing;

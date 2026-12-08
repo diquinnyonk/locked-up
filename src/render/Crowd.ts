@@ -91,6 +91,8 @@ export interface Body {
   stance?: number
   /** After dark, an officer's torch in the right hand, held out ahead. */
   torch?: boolean
+  /** Working out: 1 squats, 2 curls (0 or unset: not). */
+  drill?: number
   /** Down on the knees scraping at the tunnel. */
   digging?: boolean
   /** A blow just landed: how hard (0..1), and where from. The renderer

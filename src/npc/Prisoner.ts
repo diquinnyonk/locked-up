@@ -52,6 +52,8 @@ export interface ActivitySpot {
   dwell: number
   /** A meal: they eat while they sit. */
   eat?: boolean
+  /** A workout in the gym: 1 squats, 2 curls. */
+  drill?: number
 }
 
 export class Prisoner extends Agent {
@@ -235,6 +237,12 @@ export class Prisoner extends Agent {
       const k = Math.floor(rng() * n)
       return n === 1 ? 0 : -half + (k * (half * 2)) / (n - 1)
     }
+    /** The gym: a third shadow-box, a third squat, a third curl. */
+    const workout = (dwell: number): ActivitySpot => {
+      const t = anyTile('gym', 'fight', dwell)
+      const r = rng()
+      return r < 0.34 ? t : { ...t, pose: 'stand', drill: r < 0.67 ? 1 : 2 }
+    }
     const cellSpot = (): ActivitySpot => {
       const b = this.cell.bunks[this.bunk]
       return this.bunk === 0
@@ -273,7 +281,7 @@ export class Prisoner extends Agent {
               const b = benches[Math.floor(rng() * benches.length)]
               return { x: b.x + seat(1.0), z: b.z, pose: 'sit', dwell: 20 }
             }, 0.6) ?? anyTile('yard', 'stand', 6)
-        } else if (r > 0.88) spot = anyTile('gym', 'fight', 12)
+        } else if (r > 0.88) spot = pick(() => workout(12), 1.0) ?? anyTile('yard', 'stand', 6)
         else {
           // Most join someone already standing about, their own firm's
           // first, and face them: the yard falls into little knots.
@@ -309,7 +317,7 @@ export class Prisoner extends Agent {
                 const pew = f.pews[Math.floor(rng() * f.pews.length)]
                 return { x: pew.x, z: pew.z + seat(0.8), pose: 'sit', yaw: -Math.PI / 2, dwell: 20 }
               }, 0.6) ?? anyTile('hub', 'stand', 10)
-          } else spot = pick(() => anyTile(room, room === 'gym' ? 'fight' : 'sit', 15), 1.0) ?? anyTile('hub', 'stand', 10)
+          } else spot = pick(() => (room === 'gym' ? workout(15) : anyTile(room, 'sit', 15)), 1.0) ?? anyTile('hub', 'stand', 10)
         } else if (r < 0.35) {
           const pt = f.poolTable
           const a = rng() * Math.PI * 2
@@ -573,10 +581,12 @@ function buildPrisonerTree(world: World): Node<Prisoner> {
     if (st === 'running') {
       s.body.pose = 'walk'
       s.body.eating = false
+      s.body.drill = 0
       return 'running'
     }
     s.body.pose = spot.pose
     s.body.eating = !!spot.eat
+    s.body.drill = spot.drill ?? 0
     if (spot.yaw != null) s.lookYaw = spot.yaw
     // Watch the player if they are close and up to something.
     if (s.temperament === 'snitch' && (p.dodgy > 0 || p.disguise) && s.distanceTo(p.body.x, p.body.z) < 7 && !s.report && s.grudge + 0.4 + s.reportsMade * 0.15 > world.rng() * 1.2) {
