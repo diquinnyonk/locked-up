@@ -126,6 +126,101 @@ export class Dynamic {
     this.bag = { pivot, x, z, ax: 0, az: 0, vx: 0, vz: 0, spin: 0, vs: 0, due: [] }
   }
 
+  /**
+   * The pool table's balls: a white and five more on the cloth. A shot
+   * sends the white at one of the others; they knock each other about,
+   * come off the cushions losing a little each time, and roll to a stop.
+   */
+  private pool: { x: number; z: number; balls: { m: Mesh; x: number; z: number; vx: number; vz: number }[] } | null = null
+
+  setPoolTable(x: number, z: number): void {
+    const hexes = [HEX.paper, HEX.clothesRed, HEX.clothesYellow, HEX.ink, HEX.clothesRed, HEX.clothesYellow]
+    const balls = hexes.map((hex, i) => {
+      const m = solid(mergePainted([ball(0.09, { x: 0, y: 0, z: 0 }, hex)]))
+      const b = { m, x: x - 0.8 + i * 0.32, z: z + ((i * 7) % 3) * 0.2 - 0.2, vx: 0, vz: 0 }
+      m.position.set(b.x, 0.92, b.z)
+      this.group.add(m)
+      return b
+    })
+    this.pool = { x, z, balls }
+  }
+
+  /** A player at (x, z) plays their shot. Returns true if it was at this table. */
+  shoot(x: number, z: number): boolean {
+    const t = this.pool
+    if (!t || Math.abs(x - t.x) > 3.2 || Math.abs(z - t.z) > 2.4) return false
+    const cue = t.balls[0]
+    const target = t.balls[1 + Math.floor(cosmetic() * (t.balls.length - 1))]
+    const dx = target.x - cue.x + (cosmetic() - 0.5) * 0.12
+    const dz = target.z - cue.z + (cosmetic() - 0.5) * 0.12
+    const d = Math.hypot(dx, dz) || 1
+    const v = 2.2 + cosmetic() * 1.6
+    cue.vx = (dx / d) * v
+    cue.vz = (dz / d) * v
+    return true
+  }
+
+  /** Clicks of ball on ball since last asked (for the sound). */
+  clicks = 0
+
+  private rollBalls(delta: number): void {
+    const t = this.pool
+    if (!t) return
+    const r = 0.09
+    const hx = 1.9 - r
+    const hz = 1.0 - r
+    const steps = 3
+    const h = Math.min(delta, 1 / 20) / steps
+    for (let s = 0; s < steps; s++) {
+      for (const b of t.balls) {
+        // Rolling resistance and a little slide: they slow, then stop.
+        const sp = Math.hypot(b.vx, b.vz)
+        if (sp > 0) {
+          const slow = Math.max(0, sp - (0.25 + sp * 0.45) * h) / sp
+          b.vx *= slow
+          b.vz *= slow
+        }
+        b.x += b.vx * h
+        b.z += b.vz * h
+        if (Math.abs(b.x - t.x) > hx) {
+          b.x = t.x + Math.sign(b.x - t.x) * hx
+          b.vx *= -0.75
+        }
+        if (Math.abs(b.z - t.z) > hz) {
+          b.z = t.z + Math.sign(b.z - t.z) * hz
+          b.vz *= -0.75
+        }
+      }
+      // Ball on ball: equal masses, so along the line of centres they swap.
+      for (let i = 0; i < t.balls.length; i++)
+        for (let j = i + 1; j < t.balls.length; j++) {
+          const a = t.balls[i]
+          const c = t.balls[j]
+          const dx = c.x - a.x
+          const dz = c.z - a.z
+          const d2 = dx * dx + dz * dz
+          if (d2 >= 4 * r * r || d2 < 1e-9) continue
+          const d = Math.sqrt(d2)
+          const nx = dx / d
+          const nz = dz / d
+          const push = (2 * r - d) / 2
+          a.x -= nx * push
+          a.z -= nz * push
+          c.x += nx * push
+          c.z += nz * push
+          const rel = (a.vx - c.vx) * nx + (a.vz - c.vz) * nz
+          if (rel <= 0) continue
+          const k = rel * 0.96
+          a.vx -= k * nx
+          a.vz -= k * nz
+          c.vx += k * nx
+          c.vz += k * nz
+          if (rel > 0.3) this.clicks++
+        }
+    }
+    for (const b of t.balls) b.m.position.set(b.x, 0.92, b.z)
+  }
+
   /** The treadmill's belt: slats that run back under the runner's feet. */
   private belt: { slats: Mesh[]; z: number; shift: number; speed: number } | null = null
 
@@ -757,6 +852,7 @@ export class Dynamic {
     this.time += delta
     this.swingBag(delta)
     this.runBelt(delta)
+    this.rollBalls(delta)
     this.moveItems(delta)
     // Doors have weight. The game moves each door's openness steadily; what
     // is drawn follows it on a spring, so a door gathers speed, swings a

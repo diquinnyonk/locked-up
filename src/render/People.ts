@@ -1623,8 +1623,15 @@ export class Person {
    * down a moment watching it roll before straightening to chalk up and
    * wait their turn.
    */
+  /** Where they were in the last shot's cycle, to catch the moment of the shot. */
+  private cueT = 0
+  /** They have just played a shot (cleared once reported). */
+  shot = false
+
   private pool(w: number): void {
     const t = (this.life * this.tempo + this.glance * 3) % 7
+    if (this.cueT < 3.68 && t >= 3.68 && w > 0.5) this.shot = true
+    this.cueT = t
     // 0..1 how far down over the table, eased in and out.
     const down = t < 0.7 ? ease(t / 0.7) : t < 4.6 ? 1 : t < 5.4 ? 1 - ease((t - 4.6) / 0.8) : 0
     // The stroke: two practice strokes, a stillness, then the shot.
@@ -2130,6 +2137,8 @@ export class People {
   onImpact: ((index: number, body: Body, strength: number, chest: Vector3) => void) | null = null
   /** They breathed out: where their mouth is, and which way they face. */
   onDig: ((index: number, body: Body) => void) | null = null
+  /** They played a pool shot. */
+  onShot: ((index: number, body: Body) => void) | null = null
   /** They began a punch or a kick. */
   onSwing: ((index: number, body: Body) => void) | null = null
   onBreath: ((index: number, body: Body, mouth: Vector3, yaw: number) => void) | null = null
@@ -2195,6 +2204,10 @@ export class People {
       if (p.impact > 0) {
         if (p.seen && b.visible && this.onImpact) this.onImpact(i, b, p.impact, p.chestAt(tmpV))
         p.impact = 0
+      }
+      if (p.shot) {
+        if (b.visible && this.onShot) this.onShot(i, b)
+        p.shot = false
       }
       if (p.swung) {
         if (b.visible && this.onSwing) this.onSwing(i, b)

@@ -81,6 +81,10 @@ try {
   people.onSwing = (_i, b) => {
     if (game.dynamic.strike(b.x, b.z, b.yaw)) setTimeout(() => sfx.step(0.9, 'floor'), 240)
   }
+  // A pool shot sends the white down the table; each knock clicks.
+  people.onShot = (_i, b) => {
+    if (game.dynamic.shoot(b.x, b.z)) sfx.step(0.5, 'tarmac')
+  }
   people.onDig = (i, b) => {
     if (!started) return
     game.dynamic.dig(b.x, b.z, b.yaw)
@@ -352,6 +356,10 @@ engine.onUpdate((delta) => {
   if (!ui.paused) {
     game.update(step)
     game.dynamic.updateEffects(delta)
+    if (game.dynamic.clicks > 0) {
+      sfx.step(Math.min(0.7, 0.3 + game.dynamic.clicks * 0.1), 'tarmac')
+      game.dynamic.clicks = 0
+    }
   }
 
   // Autosave every twenty seconds when things are quiet; a finished

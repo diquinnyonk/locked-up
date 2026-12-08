@@ -220,7 +220,7 @@ export function buildPrison(grid: Grid): { group: Group; fixtures: Fixtures } {
   fixtures.poolTable = { x: pool.x, z: pool.z }
   add(box(4.2, 0.8, 2.4, pool, HEX.wood))
   add(box(3.8, 0.06, 2.0, { ...pool, y: 0.8 }, HEX.pool))
-  for (let i = 0; i < 6; i++) add(ball(0.09, { x: pool.x - 0.8 + i * 0.32, y: 0.92, z: pool.z + ((i * 7) % 3) * 0.2 - 0.2 }, [HEX.clothesRed, HEX.clothesYellow, HEX.ink, HEX.paper][i % 4]))
+  // The balls roll about on the cloth (see Dynamic.setPoolTable).
   const ping = at(55, 24)
   table(add, ping, 3, 1.6, HEX.pool)
   add(box(0.05, 0.18, 1.6, { ...ping, y: 0.82 }, HEX.paper))
