@@ -200,27 +200,46 @@ export class Dynamic {
     const left = t.balls.slice(1).filter((b) => b.sunk < 0)
     if (!left.length) return false
     let target = left[Math.floor(cosmetic() * left.length)]
+    let aimX = target.x
+    let aimZ = target.z
     if (player) {
+      // A real pot: of every ball and pocket, the one whose shot lines up
+      // best with where they face and has the thinnest cut. The white goes
+      // at the ghost ball, the spot that sends the target at the pocket.
       const fx = Math.sin(yaw)
       const fz = Math.cos(yaw)
-      let best = -2
-      for (const b of left) {
-        const dx = b.x - cue.x
-        const dz = b.z - cue.z
-        const a = (dx * fx + dz * fz) / (Math.hypot(dx, dz) || 1)
-        if (a > best) {
-          best = a
-          target = b
+      let best = -Infinity
+      for (const b of left)
+        for (const [px, pz] of POCKETS) {
+          const kx = t.x + px * 1.82 - b.x
+          const kz = t.z + pz * 0.92 - b.z
+          const kd = Math.hypot(kx, kz) || 1
+          const gx = b.x - (kx / kd) * 0.2
+          const gz = b.z - (kz / kd) * 0.2
+          const cx = gx - cue.x
+          const cz = gz - cue.z
+          const cd = Math.hypot(cx, cz) || 1
+          const cut = (cx * kx + cz * kz) / (cd * kd)
+          if (cut < 0.35) continue
+          const facing = (cx * fx + cz * fz) / cd
+          const score = facing * 1.2 + cut - kd * 0.15 - cd * 0.1
+          if (score > best) {
+            best = score
+            target = b
+            aimX = gx
+            aimZ = gz
+          }
         }
+      if (best === -Infinity) {
+        aimX = target.x
+        aimZ = target.z
       }
     }
-    const err = player ? 0.06 : 0.12
-    const dx = target.x - cue.x + (cosmetic() - 0.5) * err
-    const dz = target.z - cue.z + (cosmetic() - 0.5) * err
-    const d = Math.hypot(dx, dz) || 1
-    const v = 2.4 + cosmetic() * 1.6
-    cue.vx = (dx / d) * v
-    cue.vz = (dz / d) * v
+    // A little error in every shot; more from the regulars, who are not trying.
+    const ang = Math.atan2(aimX - cue.x, aimZ - cue.z) + (cosmetic() - 0.5) * (player ? 0.05 : 0.12)
+    const v = player ? 3.0 + cosmetic() * 0.8 : 2.4 + cosmetic() * 1.6
+    cue.vx = Math.sin(ang) * v
+    cue.vz = Math.cos(ang) * v
     this.shotBy = player ? 'player' : 'other'
     return true
   }
