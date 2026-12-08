@@ -174,6 +174,29 @@ export class Game implements World {
     this.jogSpeed = 0
   }
 
+  /** Seconds of curls at the dumbbell rack (null: not lifting), and how
+   *  long the arms stay strong after a full set (punches land harder). */
+  lifting: number | null = null
+  strong = 0
+
+  /** Takes a pair of dumbbells off the rack and starts a set of curls. */
+  liftWeights(): void {
+    const b = this.player.body
+    const r = this.fixtures.dumbbells
+    b.x = r.x
+    b.z = r.z + 0.8
+    b.yaw = 0
+    b.pose = 'stand'
+    b.drill = 2
+    b.speed = 0
+    this.lifting = 0
+  }
+
+  /** Curls done so far in this set (one every 1.3 seconds, arms taking turns). */
+  get curls(): number {
+    return this.lifting == null ? 0 : Math.floor(this.lifting / 1.3)
+  }
+
   /** At the table-tennis table, bat in hand: which end (-1 west, 1 east). */
   pinging: number | null = null
 
@@ -1318,6 +1341,19 @@ export class Game implements World {
       b.bat = false
       b.rally = undefined
     }
+    if (this.lifting != null && (mv.x || mv.z || p.inVent || this.seated || this.fightingFor > 0 || this.trainingFor > 0)) {
+      this.lifting = null
+      b.drill = 0
+    }
+    this.strong = Math.max(0, this.strong - delta)
+    if (this.lifting != null) {
+      const before = this.curls
+      this.lifting += delta
+      if (this.curls === 16 && before < 16) {
+        this.strong = 120
+        this.toast('Sixteen curls, arms like rope. For a couple of minutes your punches land harder.', 'good')
+      } else if (this.curls > 16) this.strong = Math.max(this.strong, 120)
+    }
     if (this.jogging != null && (mv.x || mv.z || p.inVent || this.seated || this.fightingFor > 0 || this.trainingFor > 0)) this.jogging = null
     const dx = mv.x * speed * delta
     const dz = mv.z * speed * delta
@@ -1388,7 +1424,7 @@ export class Game implements World {
     if (p.inVent) b.pose = 'crawl'
     else if (this.seated) b.pose = 'sit'
     else if (this.fightingFor > 0 || this.trainingFor > 0) b.pose = 'fight'
-    else if (this.pinging != null) b.pose = 'stand'
+    else if (this.pinging != null || this.lifting != null) b.pose = 'stand'
     else if (b.cueTime != null) {
       // Playing a shot: walking off puts the cue down.
       b.cueTime += delta

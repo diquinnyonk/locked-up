@@ -157,6 +157,8 @@ export class PromptBuilder {
         }
       }
     if (near(f.treadmill.x, f.treadmill.z, 1.4) && this.game.jogging == null && !p.inVent && !this.game.prisoners.some((o) => o.treadmill > 0 && Math.hypot(o.body.x - f.treadmill.x, o.body.z - f.treadmill.z) < 0.8)) add('E', this.game.freshLegs > 0 ? 'Run on the treadmill (fresh legs)' : 'Run on the treadmill', () => this.game.runTreadmill())
+    if (near(f.dumbbells.x, f.dumbbells.z + 0.8, 1.2) && this.game.lifting == null && !p.inVent) add('E', this.game.strong > 0 ? 'Curl the dumbbells (strong)' : 'Curl the dumbbells', () => this.game.liftWeights())
+    else if (this.game.lifting != null) add('E', `Curls ${Math.min(16, this.game.curls)}/16, move to put them down`, () => {})
     if (near(f.punchbag.x, f.punchbag.z, 1.6) && !p.inVent) add('F', this.game.pumped > 0 ? 'Work the punchbag (pumped)' : `Work the punchbag${this.game.bagPunches ? ` (${this.game.bagPunches % 12}/12)` : ''}`, () => this.game.actions.attack())
     if (near(f.flagpole.x, f.flagpole.z, 2.2) && !this.game.flagUp && inv.has('flag')) add('E', 'Run the signal flag up the pole', () => this.game.actions.raiseFlag())
     if (p.zone === p.cell && this.game.clock.locked && inv.has('torch') && !this.game.signalTonight) add('R', 'Flash the torch out of the window', () => this.game.actions.flashTorch())

@@ -1397,6 +1397,18 @@ check('phone: "soon" flagged once they learn', !screenCall('see you soon bruv lo
   game.input.forced = null
   check('gym: moving steps you off the treadmill', game.jogging == null && game.player.body.y === 0)
 
+  run(game, 1)
+  at(f.dumbbells.x + 0.5, f.dumbbells.z + 1)
+  game.liftWeights()
+  run(game, 10)
+  const mid = game.curls
+  run(game, 12)
+  check('gym: sixteen curls at the rack leave your arms strong', game.strong > 0 && mid >= 6 && mid < 16 && game.player.body.drill === 2 && game.player.body.pose === 'stand', `curls ${mid} then ${game.curls}, strong ${game.strong.toFixed(0)}`)
+  game.input.forced = { x: 1, z: 0 }
+  run(game, 0.1)
+  game.input.forced = null
+  check('gym: moving puts the dumbbells down', game.lifting == null && !game.player.body.drill)
+
   // Table tennis: someone idle in the games room is called over to play.
   const t = f.pingTable
   for (const pr of game.prisoners) if (Math.hypot(pr.body.x - t.x, pr.body.z - t.z) < 6) pr.body.x += 40
