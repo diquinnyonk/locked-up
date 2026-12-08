@@ -246,6 +246,7 @@ export class Game implements World {
     this.dynamic = new Dynamic(this.grid)
     this.dynamic.setPunchbag(this.fixtures.punchbag.x, this.fixtures.punchbag.z)
     this.dynamic.setPoolTable(this.fixtures.poolTable.x, this.fixtures.poolTable.z)
+    this.dynamic.setPingTable(this.fixtures.pingTable.x, this.fixtures.pingTable.z)
     this.dynamic.setTreadmill(this.fixtures.treadmill.x, this.fixtures.treadmill.z)
     this.markOpenGround()
     scene.add(this.dynamic.group)
@@ -288,6 +289,36 @@ export class Game implements World {
     this.restock(true)
     this.missions = new Missions(this)
     this.missions.newDay()
+  }
+
+  /** The rally's clock, in crossings of the table (0..2 and round). */
+  private rallyPhase = 0
+
+  /**
+   * Two at the table-tennis table, one each end, keep a rally going: the
+   * ball's place comes from one clock, and each player is told how long
+   * until it reaches their bat, so the swings meet it.
+   */
+  private tableTennis(delta: number): void {
+    const t = this.fixtures.pingTable
+    const at = (end: number) =>
+      this.prisoners.find((p) => p.body.bat && p.body.pose === 'stand' && Math.abs(p.body.z - t.z) < 0.8 && Math.abs(p.body.x - (t.x + end * 2.05)) < 0.5)
+    const west = at(-1)
+    const east = at(1)
+    for (const p of this.prisoners) if (p.body.rally != null && p !== west && p !== east) p.body.rally = undefined
+    if (!west || !east) {
+      if (west) west.body.rally = undefined
+      if (east) east.body.rally = undefined
+      this.dynamic.rally(null, 0)
+      return
+    }
+    const cross = 0.85
+    this.rallyPhase = (this.rallyPhase + delta / cross) % 2
+    const ph = this.rallyPhase
+    // West hits at 0 (and 2), east at 1.
+    west.body.rally = ((2 - ph) % 2) * cross
+    east.body.rally = (((1 - ph) % 2) + 2) % 2 * cross
+    this.dynamic.rally(ph, 0.25)
   }
 
   private spawnPeople(): void {
@@ -858,6 +889,7 @@ export class Game implements World {
     const carHere = this.carPresent
     // The treadmill runs at the pace of whoever is on it (the belt's
     // speed in metres a second is near enough the stride's).
+    this.tableTennis(delta)
     const runner = this.prisoners.find((p) => p.treadmill > 0 && p.body.pose === 'walk')
     this.dynamic.setTreadmillSpeed(runner ? runner.body.speed * 0.8 : 0)
     this.dynamic.update(delta, {

@@ -134,11 +134,12 @@ export class Dynamic {
   private pool: { x: number; z: number; balls: { m: Mesh; x: number; z: number; vx: number; vz: number }[] } | null = null
 
   setPoolTable(x: number, z: number): void {
-    const hexes = [HEX.paper, HEX.clothesRed, HEX.clothesYellow, HEX.ink, HEX.clothesRed, HEX.clothesYellow]
+    // Bright, and not outlined: at this size an outline is most of the ball.
+    const hexes = [HEX.paper, HEX.clothesRed, HEX.clothesYellow, HEX.bookBlue, HEX.clothesRed, HEX.clothesYellow]
     const balls = hexes.map((hex, i) => {
-      const m = solid(mergePainted([ball(0.09, { x: 0, y: 0, z: 0 }, hex)]))
+      const m = new Mesh(mergePainted([ball(0.1, { x: 0, y: 0, z: 0 }, hex)]), toon(0xffffff, { tinted: true }))
       const b = { m, x: x - 0.8 + i * 0.32, z: z + ((i * 7) % 3) * 0.2 - 0.2, vx: 0, vz: 0 }
-      m.position.set(b.x, 0.92, b.z)
+      m.position.set(b.x, 0.96, b.z)
       this.group.add(m)
       return b
     })
@@ -166,7 +167,7 @@ export class Dynamic {
   private rollBalls(delta: number): void {
     const t = this.pool
     if (!t) return
-    const r = 0.09
+    const r = 0.1
     const hx = 1.9 - r
     const hz = 1.0 - r
     const steps = 3
@@ -218,7 +219,44 @@ export class Dynamic {
           if (rel > 0.3) this.clicks++
         }
     }
-    for (const b of t.balls) b.m.position.set(b.x, 0.92, b.z)
+    for (const b of t.balls) b.m.position.set(b.x, 0.96, b.z)
+  }
+
+  /**
+   * Table tennis: the ball goes end to end in an arc, bouncing once on the
+   * far half each way; `rally` places it (0..2: out from the west end and
+   * back), or hides it with no rally on.
+   */
+  private pingBall: Mesh | null = null
+  private pingAt = { x: 0, z: 0 }
+
+  setPingTable(x: number, z: number): void {
+    this.pingAt = { x, z }
+    this.pingBall = new Mesh(mergePainted([ball(0.035, { x: 0, y: 0, z: 0 }, HEX.paper)]), toon(0xffffff, { tinted: true }))
+    this.pingBall.visible = false
+    this.group.add(this.pingBall)
+  }
+
+  rally(phase: number | null, drift: number): void {
+    const b = this.pingBall
+    if (!b) return
+    b.visible = phase != null
+    if (phase == null) return
+    const out = phase < 1
+    const u = out ? phase : phase - 1
+    // From bat to bat: 1.75 either side of the net, a bounce at 70% of the way.
+    const from = out ? -1.75 : 1.75
+    const x = this.pingAt.x + from + (-from * 2) * u
+    const top = 0.86 + 0.035
+    let y: number
+    if (u < 0.7) {
+      const a = u / 0.7
+      y = 1.0 * (1 - a) + top * a + 4 * 0.22 * a * (1 - a)
+    } else {
+      const a = (u - 0.7) / 0.3
+      y = top * (1 - a) + 1.0 * a + 4 * 0.1 * a * (1 - a)
+    }
+    b.position.set(x, y, this.pingAt.z + Math.sin(phase * Math.PI) * drift)
   }
 
   /** The treadmill's belt: slats that run back under the runner's feet. */

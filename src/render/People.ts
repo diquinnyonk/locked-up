@@ -460,6 +460,18 @@ function dumbbellGeometry(side: 'l' | 'r'): BufferGeometry {
   return onBone(mergeGeometries(parts), `handslot.${side}`)
 }
 
+/** A table-tennis bat in the right hand: a short handle and a red blade
+ *  running on out of the fist. */
+function batGeometry(): BufferGeometry {
+  const hand = bindPos('handslot.r')
+  const handle = new BoxGeometry(0.03, 0.025, 0.11)
+  handle.translate(hand.x, hand.y, hand.z + 0.02)
+  const blade = new CylinderGeometry(0.075, 0.075, 0.014, 14)
+  blade.rotateZ(Math.PI / 2)
+  blade.translate(hand.x, hand.y, hand.z + 0.14)
+  return onBone(mergeGeometries([paint(handle.toNonIndexed(), HEX.wood), paint(blade.toNonIndexed(), HEX.clothesRed)]), 'handslot.r')
+}
+
 /** A pool cue in the right hand: held near the butt, the shaft running
  *  forward out of the fist and tapering to a pale tip. */
 function cueGeometry(): BufferGeometry {
@@ -523,6 +535,7 @@ const ACCESSORY = {
   handset: handsetGeometry(),
   torch: torchGeometry(),
   cue: cueGeometry(),
+  bat: batGeometry(),
   dumbbellR: dumbbellGeometry('r'),
   dumbbellL: dumbbellGeometry('l'),
   cap: capGeometry(),
@@ -695,6 +708,7 @@ export class Person {
       handset: extra(ACCESSORY.handset, 'handslot.r'),
       torch: extra(ACCESSORY.torch, 'handslot.r'),
       cue: extra(ACCESSORY.cue, 'handslot.r'),
+      bat: extra(ACCESSORY.bat, 'handslot.r'),
       dumbbellR: extra(ACCESSORY.dumbbellR, 'handslot.r'),
       dumbbellL: extra(ACCESSORY.dumbbellL, 'handslot.l'),
       cap: extra(ACCESSORY.cap, 'head'),
@@ -1212,6 +1226,9 @@ export class Person {
     w = this.layer('pool', b.pose === 'stand' && !!b.cue && this.shownSpeed < 0.3, dt, 2)
     this.extras.cue.visible = !!b.cue && (b.pose === 'stand' || b.pose === 'walk') && !b.shiv
     if (w > 0) this.pool(w)
+    w = this.layer('bat', b.pose === 'stand' && !!b.bat && this.shownSpeed < 0.3, dt, 2.5)
+    this.extras.bat.visible = !!b.bat && (b.pose === 'stand' || b.pose === 'walk') && !b.shiv
+    if (w > 0) this.tableTennis(w, b.rally)
     w = this.layer('phone', b.pose === 'phone', dt, 2.5)
     if (w > 0) this.call(w)
     // Kneeling to dig eases in and out like any other blend.
@@ -1658,6 +1675,36 @@ export class Person {
     // back against each stroke so the cue slides along its line rather
     // than see-sawing.
     this.turn('hand_r', AXIS_X, (-0.45 - stroke * 0.6) * k)
+  }
+
+  /**
+   * Table tennis: on the toes, bent a little at the waist, bat held out in
+   * front. In a rally each stroke is timed to the ball: the bat goes back
+   * as it comes, meets it square in front at the moment it arrives, and
+   * carries through across the body, the shoulders turning with it. With
+   * no rally, a little bounce on the spot, waiting.
+   */
+  private tableTennis(w: number, rally: number | undefined): void {
+    const bounce = Math.sin(this.life * 7 + this.glance) * 0.5 + 0.5
+    let back = 0
+    let through = 0
+    if (rally != null) {
+      if (rally < 0.35) back = Math.sin(Math.PI * (1 - rally / 0.35))
+      const since = 1.7 - rally
+      if (since >= 0 && since < 0.35) through = Math.sin((Math.PI * since) / 0.35)
+    }
+    const swing = (-0.9 * back + 0.75 * through) * w
+    this.turn('spine', AXIS_X, (0.22 + bounce * 0.03) * w)
+    this.turn('head', AXIS_X, -0.2 * w)
+    this.turn('chest', AXIS_Y, swing * 0.45)
+    this.turn('upperarm_r', AXIS_X, -0.55 * w)
+    this.turn('upperarm_r', AXIS_Z, -0.2 * w)
+    this.turn('upperarm_r', AXIS_Y, swing)
+    this.turn('lowerarm_r', AXIS_X, (-0.8 + 0.25 * through) * w)
+    this.turn('upperarm_l', AXIS_X, -0.3 * w)
+    this.turn('upperarm_l', AXIS_Z, 0.25 * w)
+    this.turn('lowerarm_l', AXIS_X, -1.0 * w)
+    this.root.position.y += bounce * 0.015 * w
   }
 
   /**

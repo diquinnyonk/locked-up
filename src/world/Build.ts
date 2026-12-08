@@ -39,6 +39,8 @@ export interface Fixtures extends AnnexFixtures {
   flagpole: { x: number; z: number }
   benches: { x: number; z: number; zone: string }[]
   poolTable: { x: number; z: number }
+  /** The table-tennis table, its length along x. */
+  pingTable: { x: number; z: number }
   showerHeads: { x: number; z: number }[]
   washers: { x: number; z: number }[]
   infirmaryBeds: { x: number; z: number }[]
@@ -137,6 +139,7 @@ export function buildPrison(grid: Grid): { group: Group; fixtures: Fixtures } {
     flagpole: { x: 0, z: 0 },
     benches: [],
     poolTable: { x: 0, z: 0 },
+    pingTable: { x: 0, z: 0 },
     showerHeads: [],
     washers: [],
     infirmaryBeds: [],
@@ -222,6 +225,7 @@ export function buildPrison(grid: Grid): { group: Group; fixtures: Fixtures } {
   add(box(3.8, 0.06, 2.0, { ...pool, y: 0.8 }, HEX.pool))
   // The balls roll about on the cloth (see Dynamic.setPoolTable).
   const ping = at(55, 24)
+  fixtures.pingTable = { x: ping.x, z: ping.z }
   table(add, ping, 3, 1.6, HEX.pool)
   add(box(0.05, 0.18, 1.6, { ...ping, y: 0.82 }, HEX.paper))
   add(box(2.4, 1.0, 0.9, at(57.5, 22.2), HEX.tv))

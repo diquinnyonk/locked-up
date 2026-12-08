@@ -58,6 +58,8 @@ export interface ActivitySpot {
   jog?: number
   /** Playing pool, cue in hand. */
   cue?: boolean
+  /** Playing table tennis, bat in hand. */
+  bat?: boolean
 }
 
 export class Prisoner extends Agent {
@@ -355,6 +357,13 @@ export class Prisoner extends Agent {
           const wx = pt.x + Math.cos(a) * 2.9
           const wz = pt.z + Math.sin(a) * 1.9
           spot = rng() < 0.55 && playing ? playing : { x: wx, z: wz, pose: 'stand', yaw: Math.atan2(pt.x - wx, pt.z - wz), dwell: 12 }
+        } else if (r < 0.42) {
+          // Table tennis: one at each end, facing down the table.
+          const tt = f.pingTable
+          const end = rng() < 0.5 ? -1 : 1
+          const at = { x: tt.x + end * 2.05, z: tt.z + (rng() - 0.5) * 0.3, pose: 'stand' as Pose, yaw: end < 0 ? Math.PI / 2 : -Math.PI / 2, dwell: 25, bat: true }
+          const other = { ...at, x: tt.x - end * 2.05, yaw: -at.yaw }
+          spot = pick(() => at, 0.9, 1) ?? pick(() => other, 0.9, 1) ?? anyTile('games', 'sit', 15)
         } else if (r < 0.5) spot = pick(() => anyTile('games', 'sit', 15), 1.0) ?? anyTile('hub', 'stand', 10)
         else if (r < 0.65) {
           // A phone to yourself; the rest queue up behind, or give up.
@@ -616,6 +625,7 @@ function buildPrisonerTree(world: World): Node<Prisoner> {
       s.body.eating = false
       s.body.drill = 0
       s.body.cue = false
+      s.body.bat = false
       s.treadmill = 0
       return 'running'
     }
@@ -626,6 +636,7 @@ function buildPrisonerTree(world: World): Node<Prisoner> {
     s.body.eating = !!spot.eat
     s.body.drill = spot.drill ?? 0
     s.body.cue = !!spot.cue
+    s.body.bat = !!spot.bat
     if (spot.yaw != null) s.lookYaw = spot.yaw
     // Watch the player if they are close and up to something.
     if (s.temperament === 'snitch' && (p.dodgy > 0 || p.disguise) && s.distanceTo(p.body.x, p.body.z) < 7 && !s.report && s.grudge + 0.4 + s.reportsMade * 0.15 > world.rng() * 1.2) {
