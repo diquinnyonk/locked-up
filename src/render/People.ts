@@ -1054,7 +1054,11 @@ export class Person {
       this.pitch += (wantPitch - this.pitch) * k
     }
 
-    this.root.position.set(b.x, b.y, b.z)
+    // A small step up or down (onto the treadmill, off a kerb) is taken
+    // over a moment; a big change (into a top bunk) is a placement.
+    if (Math.abs(b.y - this.shownY) > 0.35 || delta <= 0) this.shownY = b.y
+    else this.shownY += (b.y - this.shownY) * Math.min(1, delta * 9)
+    this.root.position.set(b.x, this.shownY, b.z)
     this.root.rotation.set(this.pitch, this.shownYaw, this.lean, 'YXZ')
     const k = s / (BODY_HEIGHT / MODEL_HEIGHT)
     if (b.pose === 'sit') this.root.translateZ(SIT_FORWARD * k)
@@ -1067,6 +1071,9 @@ export class Person {
     if (!this.seen || (!animate && b.pose !== 'crawl')) return
     this.pose(b)
   }
+
+  /** The height they are drawn at, eased towards the body's. */
+  private shownY = 0
 
   /** Seconds of animation not yet played (a distant person animates in
    *  steps; their position still moves every frame). */
