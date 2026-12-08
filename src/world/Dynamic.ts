@@ -1124,9 +1124,11 @@ export class Dynamic {
       // paper, each threaded through the last at right angles, sagging
       // between the walls, with a paper bell where each one is pinned.
       const papers = [HEX.clothesRed, HEX.bookGreen, HEX.stainedGold]
-      // Drawn without the ink outline: paper this thin would be all line.
-      const chains: BufferGeometry[] = []
+      // Drawn without the ink outline (paper this thin would be all line),
+      // each string its own mesh so it can sway from its pins.
+      this.chains = []
       for (const [row, zt] of [20.5, 24.5, 28.5].entries()) {
+        const chains: BufferGeometry[] = []
         const x0 = 34.2 * TILE
         const x1 = 45.8 * TILE
         const n = Math.floor((x1 - x0) / 0.2)
@@ -1138,9 +1140,12 @@ export class Dynamic {
           link.scale(1.5, 1, 1)
           if (k % 2) link.rotateX(Math.PI / 2)
           link.rotateZ(slope)
-          link.translate(x0 + f * (x1 - x0), y(f), zt * TILE)
+          link.translate(x0 + f * (x1 - x0), y(f) - 2.72, 0)
           chains.push(paint(link, papers[(k + row) % 3]))
         }
+        const string = new Mesh(mergePainted(chains), toon(0xffffff, { tinted: true, emissive: 0.3 }))
+        string.position.set(0, 2.72, zt * TILE)
+        this.chains.push(string)
         for (const x of [x0, x1]) {
           parts.push(cyl(0.02, 0.12, 0.16, { x, y: 2.56, z: zt * TILE }, HEX.clothesRed, 10))
           parts.push(ball(0.03, { x, y: 2.55, z: zt * TILE }, HEX.stainedGold))
@@ -1148,7 +1153,7 @@ export class Dynamic {
       }
       this.christmas = new Mesh(mergePainted(parts), toon(0xffffff, { tinted: true, emissive: 0.15 }))
       this.christmas.layers.enable(SOLID_LAYER)
-      this.christmas.add(new Mesh(mergePainted(chains), toon(0xffffff, { tinted: true, emissive: 0.3 })))
+      for (const c of this.chains) this.christmas.add(c)
       this.group.add(this.christmas)
     }
     if (this.christmas) this.christmas.visible = on
@@ -1156,12 +1161,19 @@ export class Dynamic {
   }
 
   private fairy: Mesh[] = []
+  private chains: Mesh[] = []
   private readonly glow = new Color()
 
   /** The fairy lights: each string swells and dims on its own slow beat,
    *  with now and then a quick sparkle, so the tree never blinks in step. */
   private twinkle(): void {
     if (!this.fairy.length || !this.fairy[0].visible) return
+    // The paper chains stir in the draught from the doors, each string
+    // swinging slowly on its pins, out of step with the others.
+    this.chains.forEach((c, i) => {
+      const t = this.time * (0.55 + i * 0.13) + i * 1.9
+      c.rotation.x = Math.sin(t) * 0.07 + Math.sin(t * 2.3 + 0.4) * 0.02
+    })
     this.fairy.forEach((m, i) => {
       const t = this.time + i * 2.1
       const swell = 0.55 + 0.45 * Math.sin(t * (1.1 + i * 0.37))
