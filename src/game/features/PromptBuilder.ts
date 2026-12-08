@@ -151,8 +151,10 @@ export class PromptBuilder {
       for (const end of [-1, 1]) {
         const ex = f.pingTable.x + end * 2.05
         const taken = this.game.prisoners.some((o) => Math.hypot(o.body.x - ex, o.body.z - f.pingTable.z) < 0.6)
-        const waiting = this.game.prisoners.some((o) => o.body.bat && Math.hypot(o.body.x - (f.pingTable.x - end * 2.05), o.body.z - f.pingTable.z) < 0.6)
-        if (!taken && near(ex, f.pingTable.z, 1.5)) add('E', waiting ? 'Pick up a bat and play table tennis' : 'Pick up a bat (nobody to play)', () => this.game.playPing(end))
+        if (!taken && near(ex, f.pingTable.z, 1.5)) {
+          const partner = this.game.pingPartner(end)
+          add('E', !partner ? 'Pick up a bat (nobody to play)' : partner.body.bat ? `Play table tennis with ${partner.name}` : `Pick up a bat and call ${partner.name} over`, () => this.game.playPing(end))
+        }
       }
     if (near(f.treadmill.x, f.treadmill.z, 1.4) && this.game.jogging == null && !p.inVent && !this.game.prisoners.some((o) => o.treadmill > 0 && Math.hypot(o.body.x - f.treadmill.x, o.body.z - f.treadmill.z) < 0.8)) add('E', this.game.freshLegs > 0 ? 'Run on the treadmill (fresh legs)' : 'Run on the treadmill', () => this.game.runTreadmill())
     if (near(f.punchbag.x, f.punchbag.z, 1.6) && !p.inVent) add('F', this.game.pumped > 0 ? 'Work the punchbag (pumped)' : `Work the punchbag${this.game.bagPunches ? ` (${this.game.bagPunches % 12}/12)` : ''}`, () => this.game.actions.attack())

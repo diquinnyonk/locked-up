@@ -177,8 +177,39 @@ export class Game implements World {
   /** At the table-tennis table, bat in hand: which end (-1 west, 1 east). */
   pinging: number | null = null
 
+  /**
+   * Someone to play you at table tennis from the far end: whoever already
+   * waits there with a bat, or else the nearest prisoner idling in the games
+   * room (not in a game of their own, not after you, not cuffed).
+   */
+  pingPartner(end: number): Prisoner | null {
+    const t = this.fixtures.pingTable
+    const fx = t.x - end * 2.05
+    const waiting = this.prisoners.find((o) => o.body.bat && Math.hypot(o.body.x - fx, o.body.z - t.z) < 0.6)
+    if (waiting) return waiting
+    let best: Prisoner | null = null
+    let bestD = 14
+    for (const o of this.prisoners) {
+      if (o.ko > 0 || o.cuffed > 0 || o.body.bat || o.body.cue || o.doing?.bat || o.doing?.cue) continue
+      if (this.grid.zoneAtWorld(o.body.x, o.body.z) !== 'games') continue
+      const d = Math.hypot(o.body.x - fx, o.body.z - t.z)
+      if (d < bestD) {
+        bestD = d
+        best = o
+      }
+    }
+    return best
+  }
+
   /** Takes the free end of the table-tennis table. */
   playPing(end: number): void {
+    const t0 = this.fixtures.pingTable
+    const partner = this.pingPartner(end)
+    // Called over: they come and take the other end.
+    if (partner && !partner.body.bat) {
+      partner.invite({ x: t0.x - end * 2.05, z: t0.z, pose: 'stand', yaw: end * Math.PI / 2, dwell: 90, bat: true })
+      partner.say(['Go on then.', "You're on.", 'Loser makes the tea.'][Math.floor(this.rng() * 3)], 2.5)
+    }
     const b = this.player.body
     const t = this.fixtures.pingTable
     b.x = t.x + end * 2.05

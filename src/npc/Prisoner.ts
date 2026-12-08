@@ -211,6 +211,18 @@ export class Prisoner extends Agent {
     this.spotTimer -= delta
   }
 
+  /** Asked over to a spot (a game with the player): they go there and
+   *  stay as long as it says, unless the period changes. */
+  invite(spot: ActivitySpot): void {
+    this.spot = spot
+    this.spotTimer = spot.dwell + 8
+  }
+
+  /** What they are up to now, if they have settled on anything. */
+  get doing(): ActivitySpot | null {
+    return this.spotTimer > 0 ? this.spot : null
+  }
+
   /** Spot for the current period, picked fresh each time it runs out. */
   activity(): ActivitySpot {
     const w = this.world
