@@ -17,6 +17,7 @@ import {
   InstancedBufferAttribute,
   CircleGeometry,
   PlaneGeometry,
+  SphereGeometry,
   Matrix4,
   Vector3,
 } from 'three'
@@ -1044,16 +1045,80 @@ export class Dynamic {
     if (on && !this.christmas) {
       const tx = (44.6 + 0.5) * TILE
       const tz = (17.4 + 0.5) * TILE
-      const parts = [cyl(0.12, 0.12, 0.5, { x: tx, y: 0, z: tz }, HEX.wood, 8)]
-      for (let k = 0; k < 4; k++) parts.push(cyl(0.05, 0.95 - k * 0.2, 0.75, { x: tx, y: 0.45 + k * 0.5, z: tz }, HEX.bookGreen, 10))
-      const baubles = [HEX.clothesRed, HEX.stainedGold, HEX.bookBlue, HEX.paper]
-      for (let k = 0; k < 14; k++) {
-        const a = k * 2.4
-        const h = 0.6 + (k % 7) * 0.28
-        const r = 0.85 - (h - 0.5) * 0.36
-        parts.push(ball(0.07, { x: tx + Math.sin(a) * r, y: h, z: tz + Math.cos(a) * r }, baubles[k % baubles.length]))
+      // Stood in a red tub, layered boughs in two greens, each tier a touch
+      // turned from the last so the edges read as branches.
+      const parts = [
+        cyl(0.34, 0.27, 0.36, { x: tx, y: 0.18, z: tz }, HEX.doorRed, 12),
+        cyl(0.33, 0.33, 0.03, { x: tx, y: 0.36, z: tz }, HEX.wood, 12),
+        cyl(0.08, 0.1, 0.5, { x: tx, y: 0.55, z: tz }, HEX.wood, 8),
+      ]
+      // How far out the boughs reach at a height: the widest tier there.
+      const radiusAt = (h: number) => {
+        let r = 0
+        for (let k = 0; k < 5; k++) {
+          const f = (h - (0.85 + k * 0.42 - 0.36)) / 0.72
+          if (f >= 0 && f <= 1) r = Math.max(r, 1.02 - k * 0.19 + (0.04 - (1.02 - k * 0.19)) * f)
+        }
+        return r
       }
-      parts.push(ball(0.14, { x: tx, y: 2.55, z: tz }, HEX.stainedGold))
+      for (let k = 0; k < 5; k++) {
+        const g = cyl(0.04, 1.02 - k * 0.19, 0.72, { x: 0, y: 0, z: 0 }, k % 2 ? 0x335a3e : HEX.bookGreen, 9)
+        g.rotateY(k * 0.35)
+        g.translate(tx, 0.85 + k * 0.42, tz)
+        parts.push(g)
+      }
+      // Tinsel winding up round it, thinning towards the top.
+      for (let k = 0; k < 46; k++) {
+        const f = k / 45
+        const h = 0.62 + f * 1.95
+        const a = f * Math.PI * 2 * 3.2
+        const r = radiusAt(h) + 0.02
+        parts.push(ball(0.035 - f * 0.012, { x: tx + Math.sin(a) * r, y: h, z: tz + Math.cos(a) * r }, k % 3 ? HEX.stainedGold : HEX.paper))
+      }
+      const baubles = [HEX.clothesRed, HEX.stainedGold, HEX.bookBlue, HEX.paper, HEX.stainedRed]
+      for (let k = 0; k < 22; k++) {
+        const a = k * 2.4 + 0.5
+        const h = 0.6 + ((k * 5) % 11) * 0.17
+        const r = radiusAt(h - 0.07) + 0.03
+        parts.push(ball(0.11 - h * 0.012, { x: tx + Math.sin(a) * r, y: h - 0.07, z: tz + Math.cos(a) * r }, baubles[k % baubles.length]))
+      }
+      // A five-pointed star on top, facing the room.
+      parts.push(ball(0.09, { x: tx, y: 3.02, z: tz }, HEX.stainedGold, 1, 1, 0.6))
+      for (let k = 0; k < 5; k++) {
+        const ray = box(0.09, 0.24, 0.06, { x: 0, y: 0.12, z: 0 }, HEX.stainedGold)
+        ray.rotateZ((k / 5) * Math.PI * 2)
+        ray.translate(tx, 3.02, tz)
+        parts.push(ray)
+      }
+      // Presents underneath, ribboned.
+      const gifts: [number, number, number, number, number][] = [
+        [0.62, 0.45, 0.32, 0.3, HEX.clothesRed],
+        [-0.6, 0.5, 0.38, 0.22, HEX.bookBlue],
+        [0.05, 0.95, 0.28, 0.26, HEX.paper],
+        [-0.95, 0.05, 0.3, 0.2, HEX.stainedGold],
+      ]
+      for (const [dx, dz, w, h, c] of gifts) {
+        parts.push(box(w, h, w, { x: tx + dx, y: h / 2, z: tz + dz }, c))
+        const rib = c === HEX.clothesRed ? HEX.stainedGold : HEX.clothesRed
+        parts.push(box(w + 0.01, h + 0.01, 0.05, { x: tx + dx, y: h / 2, z: tz + dz }, rib))
+        parts.push(box(0.05, h + 0.01, w + 0.01, { x: tx + dx, y: h / 2, z: tz + dz }, rib))
+        parts.push(ball(0.05, { x: tx + dx, y: h + 0.03, z: tz + dz }, rib, 1.4, 0.7, 1.4))
+      }
+      // Fairy lights in three strings that twinkle in turn (see twinkle).
+      this.fairy = [0xfff1c4, 0xff8a6a, 0x9fd4ff].map((hex, set) => {
+        const dots: BufferGeometry[] = []
+        for (let k = 0; k < 16; k++) {
+          const f = (k * 3 + set) / 48
+          const h = 0.7 + f * 1.9
+          const a = f * Math.PI * 2 * 4.1 + 1.3
+          const r = radiusAt(h) + 0.035
+          dots.push(new SphereGeometry(0.055, 6, 4).translate(tx + Math.sin(a) * r, h, tz + Math.cos(a) * r))
+        }
+        const m = new Mesh(mergeGeometries(dots), new MeshBasicMaterial({ color: hex }))
+        m.userData.hex = hex
+        this.group.add(m)
+        return m
+      })
       // Paper chains across the canteen, red and green.
       for (let k = 0; k < 24; k++) parts.push(box(0.5, 0.06, 0.06, { x: (34.5 + k * 0.5) * TILE, y: 2.7 - Math.sin((k / 23) * Math.PI) * 0.35, z: 23.5 * TILE }, k % 2 ? HEX.clothesRed : HEX.bookGreen))
       this.christmas = new Mesh(mergePainted(parts), toon(0xffffff, { tinted: true, emissive: 0.15 }))
@@ -1061,6 +1126,23 @@ export class Dynamic {
       this.group.add(this.christmas)
     }
     if (this.christmas) this.christmas.visible = on
+    for (const m of this.fairy) m.visible = on
+  }
+
+  private fairy: Mesh[] = []
+  private readonly glow = new Color()
+
+  /** The fairy lights: each string swells and dims on its own slow beat,
+   *  with now and then a quick sparkle, so the tree never blinks in step. */
+  private twinkle(): void {
+    if (!this.fairy.length || !this.fairy[0].visible) return
+    this.fairy.forEach((m, i) => {
+      const t = this.time + i * 2.1
+      const swell = 0.55 + 0.45 * Math.sin(t * (1.1 + i * 0.37))
+      const sparkle = Math.max(0, Math.sin(t * 5.3 + i)) ** 12
+      const k = Math.min(1, swell * 0.8 + sparkle * 0.5)
+      ;(m.material as MeshBasicMaterial).color.copy(this.glow.setHex(m.userData.hex as number).multiplyScalar(0.35 + 0.65 * k))
+    })
   }
 
   /** The hole under the loose tile by your bunk, open while you dig. */
@@ -1197,6 +1279,7 @@ export class Dynamic {
 
   update(delta: number, opts: { flag: boolean; car: boolean; smokeAt: { x: number; z: number } | null; flagAt: { x: number; z: number } }): void {
     this.time += delta
+    this.twinkle()
     this.swingBag(delta)
     this.runBelt(delta)
     this.rollBalls(delta)
