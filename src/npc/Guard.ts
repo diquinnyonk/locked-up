@@ -132,8 +132,16 @@ export class Guard extends Agent {
   sense(delta: number): void {
     this.warnCooldown -= delta
     // Calling it in: a couple of seconds on the radio.
-    this.radioFor -= delta
-    this.body.radio = this.radioFor > 0 && this.ko <= 0
+    // Negative: a call heard on the set, after a short delay (the part
+    // below -1.4 is the wait; then 1.4 s of listening, head to the radio).
+    if (this.radioFor < 0) {
+      this.radioFor = Math.min(0, this.radioFor + delta)
+      this.body.radio = this.radioFor > -1.4 && this.radioFor < 0 && this.ko <= 0
+    } else {
+      this.radioFor -= delta
+      this.body.radio = this.radioFor > 0 && this.ko <= 0
+      if (this.radioFor < 0) this.radioFor = 0
+    }
     if (this.ko > 0) {
       this.suspicion = 0
       this.chasing = false
@@ -219,6 +227,12 @@ export class Guard extends Agent {
       this.chasing = true
       this.say(pick(w.rng, [`Oi! ${p.name}! Stop right there, you absolute weapon!`, 'Escape! Escape! Somebody put the kettle down and RUN!', `Stop, ${p.name}! I've got a bad knee!`, 'Code red! Code red! Somebody fetch my whistle!', `${p.name}! I can SEE you! Mostly!`]), 2.5)
       this.radioFor = 2.4
+      // The rest of the staff nearby hear it come over their sets.
+      for (const o of w.guards) {
+        if (o === this || o.ko > 0 || o.radioFor > 0) continue
+        const d = Math.hypot(o.x - this.x, o.z - this.z)
+        if (d < 45) o.radioFor = -(0.35 + d * 0.01) - 1.4
+      }
       w.alarm.active = true
       w.alarm.timer = 40
       w.alarm.x = p.body.x

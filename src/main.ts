@@ -126,6 +126,7 @@ const smoothstep01 = (v: number) => {
 let hitStop = 0
 /** Officers on the radio last frame, so each call crackles once. */
 const radioOn = new Set<unknown>()
+let lastRadio = -1e9
 
 const form = document.getElementById('name-form') as HTMLFormElement
 const nameInput = document.getElementById('name') as HTMLInputElement
@@ -375,7 +376,12 @@ engine.onUpdate((delta) => {
       const on = !!g.body.radio
       if (on && !radioOn.has(g)) {
         const d = Math.hypot(g.body.x - me.x, g.body.z - me.z)
-        if (d < 18) sfx.radio(1 - d / 18, 2.1)
+        // One crackle at a time: a call and the sets that pick it up blur together.
+        const now = performance.now()
+        if (d < 18 && now - lastRadio > 1200) {
+          lastRadio = now
+          sfx.radio(1 - d / 18, 2.1)
+        }
       }
       if (on) radioOn.add(g)
       else radioOn.delete(g)
