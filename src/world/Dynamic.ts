@@ -18,12 +18,13 @@ import {
   CircleGeometry,
   PlaneGeometry,
   SphereGeometry,
+  TorusGeometry,
   Matrix4,
   Vector3,
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { HEX, color } from '../art/palette'
-import { mergePainted } from '../art/paint'
+import { mergePainted, paint } from '../art/paint'
 import { toon } from '../art/toonMaterial'
 import { ball, box, cyl } from '../art/shapes'
 import { SOLID_LAYER } from '../render/CelPipeline'
@@ -1119,10 +1120,35 @@ export class Dynamic {
         this.group.add(m)
         return m
       })
-      // Paper chains across the canteen, red and green.
-      for (let k = 0; k < 24; k++) parts.push(box(0.5, 0.06, 0.06, { x: (34.5 + k * 0.5) * TILE, y: 2.7 - Math.sin((k / 23) * Math.PI) * 0.35, z: 23.5 * TILE }, k % 2 ? HEX.clothesRed : HEX.bookGreen))
+      // Paper chains across the canteen: loops of red, green and gold
+      // paper, each threaded through the last at right angles, sagging
+      // between the walls, with a paper bell where each one is pinned.
+      const papers = [HEX.clothesRed, HEX.bookGreen, HEX.stainedGold]
+      // Drawn without the ink outline: paper this thin would be all line.
+      const chains: BufferGeometry[] = []
+      for (const [row, zt] of [20.5, 24.5, 28.5].entries()) {
+        const x0 = 34.2 * TILE
+        const x1 = 45.8 * TILE
+        const n = Math.floor((x1 - x0) / 0.2)
+        const y = (f: number) => 2.72 - Math.sin(f * Math.PI) * (0.38 + row * 0.04)
+        for (let k = 0; k <= n; k++) {
+          const f = k / n
+          const slope = Math.atan2(y(f + 0.001) - y(f), (x1 - x0) * 0.001)
+          const link = new TorusGeometry(0.085, 0.022, 3, 12)
+          link.scale(1.5, 1, 1)
+          if (k % 2) link.rotateX(Math.PI / 2)
+          link.rotateZ(slope)
+          link.translate(x0 + f * (x1 - x0), y(f), zt * TILE)
+          chains.push(paint(link, papers[(k + row) % 3]))
+        }
+        for (const x of [x0, x1]) {
+          parts.push(cyl(0.02, 0.12, 0.16, { x, y: 2.56, z: zt * TILE }, HEX.clothesRed, 10))
+          parts.push(ball(0.03, { x, y: 2.55, z: zt * TILE }, HEX.stainedGold))
+        }
+      }
       this.christmas = new Mesh(mergePainted(parts), toon(0xffffff, { tinted: true, emissive: 0.15 }))
       this.christmas.layers.enable(SOLID_LAYER)
+      this.christmas.add(new Mesh(mergePainted(chains), toon(0xffffff, { tinted: true, emissive: 0.3 })))
       this.group.add(this.christmas)
     }
     if (this.christmas) this.christmas.visible = on
