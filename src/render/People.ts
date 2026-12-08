@@ -460,6 +460,14 @@ function dumbbellGeometry(side: 'l' | 'r'): BufferGeometry {
   return onBone(mergeGeometries(parts), `handslot.${side}`)
 }
 
+/** A packed snowball in the right fist, sat in the palm. */
+function snowballGeometry(): BufferGeometry {
+  const hand = bindPos('handslot.r')
+  const g = new SphereGeometry(0.085, 12, 9)
+  g.translate(hand.x, hand.y + 0.02, hand.z + 0.06)
+  return onBone(paint(g.toNonIndexed(), 0xf4f7fa), 'handslot.r')
+}
+
 /** A table-tennis bat in the right hand: a short handle and a red blade
  *  running on out of the fist. */
 function batGeometry(): BufferGeometry {
@@ -538,6 +546,7 @@ const ACCESSORY = {
   bat: batGeometry(),
   dumbbellR: dumbbellGeometry('r'),
   dumbbellL: dumbbellGeometry('l'),
+  snowball: snowballGeometry(),
   cap: capGeometry(),
   uniform: uniformGeometry(),
   clergy: clergyGeometry(),
@@ -713,6 +722,7 @@ export class Person {
       bat: extra(ACCESSORY.bat, 'handslot.r'),
       dumbbellR: extra(ACCESSORY.dumbbellR, 'handslot.r'),
       dumbbellL: extra(ACCESSORY.dumbbellL, 'handslot.l'),
+      snowball: extra(ACCESSORY.snowball, 'handslot.r'),
       cap: extra(ACCESSORY.cap, 'head'),
       uniform: extra(ACCESSORY.uniform, 'chest'),
       clergy: extra(ACCESSORY.clergy, 'chest'),
@@ -1240,6 +1250,8 @@ export class Person {
     if (w > 0) this.tableTennis(w, b.rally)
     w = this.layer('throw', b.throwT != null && (b.pose === 'stand' || b.pose === 'talk'), dt, 8)
     if (w > 0) this.throwing(w, b.throwT ?? 1.45)
+    // Scooped up, packed and held until it is let go.
+    this.extras.snowball.visible = b.throwT != null && b.throwT > 0.32 && b.throwT < 0.95 && !b.shiv
     w = this.layer('radio', !!b.radio && b.pose !== 'down' && b.pose !== 'sleep' && b.pose !== 'crawl', dt, 6)
     if (w > 0) this.keyRadio(w)
     w = this.layer('phone', b.pose === 'phone', dt, 2.5)
@@ -1686,9 +1698,10 @@ export class Person {
     if (stoop > 0.01) this.root.position.y -= footY() - before
     // Packing it: both hands together before the chest.
     for (const [side, out] of [['r', -1], ['l', 1]] as const) {
-      this.turn(`upperarm_${side}`, AXIS_X, -0.45 * pack * w)
-      this.turn(`upperarm_${side}`, AXIS_Z, -out * 0.25 * pack * w)
-      this.turn(`lowerarm_${side}`, AXIS_X, -1.35 * pack * w)
+      this.turn(`upperarm_${side}`, AXIS_X, -0.4 * pack * w)
+      this.turn(`upperarm_${side}`, AXIS_Z, out * 0.12 * pack * w)
+      this.turn(`lowerarm_${side}`, AXIS_X, -0.85 * pack * w)
+      this.turn(`lowerarm_${side}`, AXIS_Y, out * -1.05 * pack * w)
     }
     // Wound up: elbow high beside the head, the hand back behind it; the
     // left arm out at the target; shoulders turned away.
