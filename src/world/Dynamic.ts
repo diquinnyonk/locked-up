@@ -18,6 +18,7 @@ import {
   CircleGeometry,
   PlaneGeometry,
   Matrix4,
+  Vector3,
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { HEX, color } from '../art/palette'
@@ -73,6 +74,8 @@ interface PoolBall {
   /** Seconds since it dropped into a pocket; -1 on the table. */
   sunk: number
 }
+
+const ROLL = new Vector3()
 
 /** The pockets, as fractions of the cloth's half length and width. */
 const POCKETS: [number, number][] = [[-1, -1], [0, -1], [1, -1], [-1, 1], [0, 1], [1, 1]]
@@ -155,8 +158,20 @@ export class Dynamic {
   setPoolTable(x: number, z: number): void {
     // Bright, and not outlined: at this size an outline is most of the ball.
     const hexes = [HEX.paper, HEX.clothesRed, HEX.clothesYellow, HEX.bookBlue, HEX.clothesRed, HEX.clothesYellow]
-    const balls = hexes.map((hex) => {
-      const m = new Mesh(mergePainted([ball(0.1, { x: 0, y: 0, z: 0 }, hex)]), toon(0xffffff, { tinted: true }))
+    const balls = hexes.map((hex, i) => {
+      // A spot on each side (the number circle; a red dot on the white), so
+      // you can see them roll.
+      const spot = i === 0 ? HEX.clothesRed : HEX.paper
+      const sr = i === 0 ? 0.025 : 0.045
+      const m = new Mesh(
+        mergePainted([
+          ball(0.1, { x: 0, y: 0, z: 0 }, hex),
+          ball(sr, { x: 0, y: 0, z: 0.086 }, spot, 1, 1, 0.4),
+          ball(sr, { x: 0, y: 0, z: -0.086 }, spot, 1, 1, 0.4),
+        ]),
+        toon(0xffffff, { tinted: true }),
+      )
+      m.rotation.set(cosmetic() * 6, cosmetic() * 6, cosmetic() * 6)
       this.group.add(m)
       return { m, x: 0, z: 0, vx: 0, vz: 0, sunk: -1 }
     })
@@ -394,6 +409,11 @@ export class Dynamic {
         continue
       }
       if (b.vx || b.vz) moving = true
+      // Rolling: turned about the axis across its path by the distance over the radius.
+      const mx = b.x - b.m.position.x
+      const mz = b.z - b.m.position.z
+      const dist = Math.hypot(mx, mz)
+      if (dist > 1e-5 && dist < 0.5) b.m.rotateOnWorldAxis(ROLL.set(mz / dist, 0, -mx / dist), dist / 0.1)
       b.m.position.set(b.x, 0.96, b.z)
     }
     if (!moving) this.shotBy = null
