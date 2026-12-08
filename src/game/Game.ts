@@ -174,6 +174,21 @@ export class Game implements World {
     this.jogSpeed = 0
   }
 
+  /** At the table-tennis table, bat in hand: which end (-1 west, 1 east). */
+  pinging: number | null = null
+
+  /** Takes the free end of the table-tennis table. */
+  playPing(end: number): void {
+    const b = this.player.body
+    const t = this.fixtures.pingTable
+    b.x = t.x + end * 2.05
+    b.z = t.z
+    b.yaw = -end * Math.PI / 2
+    b.bat = true
+    b.pose = 'stand'
+    this.pinging = end
+  }
+
   /** Balls you have potted at the pool table. */
   potted = 0
   pumped = 0
@@ -340,14 +355,18 @@ export class Game implements World {
    */
   private tableTennis(delta: number): void {
     const t = this.fixtures.pingTable
+    const me = this.player.body
     const at = (end: number) =>
-      this.prisoners.find((p) => p.body.bat && p.body.pose === 'stand' && Math.abs(p.body.z - t.z) < 0.8 && Math.abs(p.body.x - (t.x + end * 2.05)) < 0.5)
+      this.pinging === end
+        ? me
+        : this.prisoners.find((p) => p.body.bat && p.body.pose === 'stand' && Math.abs(p.body.z - t.z) < 0.8 && Math.abs(p.body.x - (t.x + end * 2.05)) < 0.5)?.body
     const west = at(-1)
     const east = at(1)
-    for (const p of this.prisoners) if (p.body.rally != null && p !== west && p !== east) p.body.rally = undefined
+    for (const p of this.prisoners) if (p.body.rally != null && p.body !== west && p.body !== east) p.body.rally = undefined
+    if (me.rally != null && this.pinging == null) me.rally = undefined
     if (!west || !east) {
-      if (west) west.body.rally = undefined
-      if (east) east.body.rally = undefined
+      if (west) west.rally = undefined
+      if (east) east.rally = undefined
       this.dynamic.rally(null, 0)
       return
     }
@@ -355,8 +374,8 @@ export class Game implements World {
     this.rallyPhase = (this.rallyPhase + delta / cross) % 2
     const ph = this.rallyPhase
     // West hits at 0 (and 2), east at 1.
-    west.body.rally = ((2 - ph) % 2) * cross
-    east.body.rally = (((1 - ph) % 2) + 2) % 2 * cross
+    west.rally = ((2 - ph) % 2) * cross
+    east.rally = (((1 - ph) % 2) + 2) % 2 * cross
     this.dynamic.rally(ph, 0.25)
   }
 
@@ -365,6 +384,10 @@ export class Game implements World {
    * players included, follows the ball in play with their eyes.
    */
   private spectate(): void {
+    const me = this.player.body
+    if (this.pinging != null && this.dynamic.pingWatch((me.watch ??= { x: 0, y: 0, z: 0 }))) {
+      // You keep your eye on the ball.
+    } else me.watch = undefined
     const ping = { x: 0, y: 0, z: 0 }
     const pool = { x: 0, y: 0, z: 0 }
     const rally = this.dynamic.pingWatch(ping)
@@ -1197,6 +1220,11 @@ export class Game implements World {
     const speed = p.inVent ? CRAWL_SPEED * (input.running ? 1.4 : p.sneaking ? 0.6 : 1) : p.running ? RUN_SPEED * (this.freshLegs > 0 ? 1.15 : 1) : p.sneaking ? SNEAK_SPEED : PLAYER_SPEED
     this.freshLegs = Math.max(0, this.freshLegs - delta)
     // Off the treadmill as soon as you move (or anything else takes over).
+    if (this.pinging != null && (mv.x || mv.z || p.inVent || this.seated || this.fightingFor > 0)) {
+      this.pinging = null
+      b.bat = false
+      b.rally = undefined
+    }
     if (this.jogging != null && (mv.x || mv.z || p.inVent || this.seated || this.fightingFor > 0 || this.trainingFor > 0)) this.jogging = null
     const dx = mv.x * speed * delta
     const dz = mv.z * speed * delta
@@ -1267,6 +1295,7 @@ export class Game implements World {
     if (p.inVent) b.pose = 'crawl'
     else if (this.seated) b.pose = 'sit'
     else if (this.fightingFor > 0 || this.trainingFor > 0) b.pose = 'fight'
+    else if (this.pinging != null) b.pose = 'stand'
     else if (b.cueTime != null) {
       // Playing a shot: walking off puts the cue down.
       b.cueTime += delta
