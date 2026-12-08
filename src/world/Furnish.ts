@@ -26,6 +26,12 @@ export interface AnnexFixtures {
   govDesk: { x: number; z: number }
   safe: { x: number; z: number }
   jag: { x: number; z: number }
+  /** The gym kit people work out at: the press benches, the punchbag, the
+   *  floor mat and the dumbbell rack. */
+  gymBenches: { x: number; z: number }[]
+  punchbag: { x: number; z: number }
+  gymMat: { x: number; z: number }
+  dumbbells: { x: number; z: number }
 }
 
 const at = (tx: number, ty: number, y = 0, ry = 0): Place => ({ x: (tx + 0.5) * TILE, y, z: (ty + 0.5) * TILE, ry })
@@ -67,6 +73,10 @@ export function furnishAnnexes(add: Add): AnnexFixtures {
     govDesk: { x: 0, z: 0 },
     safe: { x: 0, z: 0 },
     jag: { x: 0, z: 0 },
+    gymBenches: [],
+    punchbag: { x: 0, z: 0 },
+    gymMat: { x: 0, z: 0 },
+    dumbbells: { x: 0, z: 0 },
   }
 
   // ---- Chapel: pews facing an altar, stained glass, an organ, and the
@@ -122,18 +132,22 @@ export function furnishAnnexes(add: Add): AnnexFixtures {
   //      squeaks in B flat ----
   for (let i = 0; i < 3; i++) {
     const b = at(60 + i * 3, 43.5)
+    f.gymBenches.push({ x: b.x, z: b.z })
     add(box(0.4, 0.45, 1.6, b, HEX.mattress), box(0.06, 1.3, 0.06, { ...b, x: b.x - 0.6, z: b.z - 0.6 }, HEX.steelDark), box(0.06, 1.3, 0.06, { ...b, x: b.x + 0.6, z: b.z - 0.6 }, HEX.steelDark))
     add(cylX(0.025, 1.8, { ...b, y: 1.3, z: b.z - 0.6 }, HEX.metal, 8))
     for (const s of [-1, 1]) add(cylX(0.22, 0.08, { x: b.x + s * 0.75, y: 1.3, z: b.z - 0.6 }, HEX.ink, 16))
   }
   const rack = at(68, 42.2)
+  f.dumbbells = { x: rack.x, z: rack.z }
   add(box(2, 0.7, 0.5, rack, HEX.steelDark))
   for (let i = 0; i < 6; i++) add(cyl(0.07, 0.07, 0.3, { x: rack.x - 0.8 + i * 0.32, y: 0.72, z: rack.z }, HEX.ink, 10))
   const bagFrame = at(67.5, 45.5)
+  f.punchbag = { x: bagFrame.x, z: bagFrame.z }
   add(box(0.08, 2.4, 0.08, { ...bagFrame, x: bagFrame.x - 0.6 }, HEX.steel), box(1.3, 0.08, 0.08, { ...bagFrame, y: 2.35 }, HEX.steel))
   add(cyl(0.25, 0.25, 1.1, { ...bagFrame, y: 0.9 }, HEX.punchbag, 16))
   const tread = at(62, 45.8)
   add(box(0.8, 0.2, 1.8, tread, HEX.ink), box(0.7, 1.1, 0.08, { ...tread, z: tread.z - 0.85 }, HEX.steelDark))
+  f.gymMat = { x: at(65, 44.5).x, z: at(65, 44.5).z }
   add(box(4, 0.02, 2, { ...at(65, 44.5), y: 0.01 }, HEX.mat))
 
   // ---- Library: shelves of paperbacks, a reading table, a QUIET sign ----

@@ -443,6 +443,23 @@ function torchGeometry(): BufferGeometry {
   return onBone(mergeGeometries([paint(barrel.toNonIndexed(), HEX.ink), paint(head.toNonIndexed(), HEX.ink), paint(lens.toNonIndexed(), 0xfff3c4)]), 'handslot.r')
 }
 
+/** A dumbbell gripped in one fist: a short bar across the hand with a
+ *  plate at each end. */
+function dumbbellGeometry(side: 'l' | 'r'): BufferGeometry {
+  const hand = bindPos(`handslot.${side}`)
+  const bar = new CylinderGeometry(0.02, 0.02, 0.3, 8)
+  bar.rotateZ(Math.PI / 2)
+  bar.translate(hand.x, hand.y, hand.z)
+  const parts = [paint(bar.toNonIndexed(), HEX.metal)]
+  for (const end of [-1, 1]) {
+    const plate = new CylinderGeometry(0.065, 0.065, 0.05, 12)
+    plate.rotateZ(Math.PI / 2)
+    plate.translate(hand.x + end * 0.125, hand.y, hand.z)
+    parts.push(paint(plate.toNonIndexed(), HEX.ink))
+  }
+  return onBone(mergeGeometries(parts), `handslot.${side}`)
+}
+
 /** A payphone receiver in the right hand: a grip with a cup at each end. */
 function handsetGeometry(): BufferGeometry {
   const hand = bindPos('handslot.r')
@@ -488,6 +505,8 @@ const ACCESSORY = {
   spoon: spoonGeometry(),
   handset: handsetGeometry(),
   torch: torchGeometry(),
+  dumbbellR: dumbbellGeometry('r'),
+  dumbbellL: dumbbellGeometry('l'),
   cap: capGeometry(),
   uniform: uniformGeometry(),
   clergy: clergyGeometry(),
@@ -657,6 +676,8 @@ export class Person {
       spoon: extra(ACCESSORY.spoon, 'handslot.r'),
       handset: extra(ACCESSORY.handset, 'handslot.r'),
       torch: extra(ACCESSORY.torch, 'handslot.r'),
+      dumbbellR: extra(ACCESSORY.dumbbellR, 'handslot.r'),
+      dumbbellL: extra(ACCESSORY.dumbbellL, 'handslot.l'),
       cap: extra(ACCESSORY.cap, 'head'),
       uniform: extra(ACCESSORY.uniform, 'chest'),
       clergy: extra(ACCESSORY.clergy, 'chest'),
@@ -1160,8 +1181,13 @@ export class Person {
     w = this.layer('climb', b.pose === 'wave' && !!b.climbing, dt, 4)
     if (w > 0) this.scaled(w, () => this.climb())
     if (b.drill) this.drill = b.drill
-    w = this.layer('drill', b.pose === 'stand' && !!b.drill && this.shownSpeed < 0.3, dt, 2)
+    // Squats and curls standing; curls sat on a bench too.
+    const working = (b.pose === 'stand' && !!b.drill && this.shownSpeed < 0.3) || (b.pose === 'sit' && b.drill === 2)
+    w = this.layer('drill', working, dt, 2)
     if (w > 0) this.exercise(w)
+    const bells = this.drill === 2 && w > 0.4
+    this.extras.dumbbellR.visible = bells
+    this.extras.dumbbellL.visible = bells
     w = this.layer('phone', b.pose === 'phone', dt, 2.5)
     if (w > 0) this.call(w)
     // Kneeling to dig eases in and out like any other blend.
@@ -1633,7 +1659,7 @@ export class Person {
    * on their elbows, or sit back with the arms folded, changing every so often, each change eased out and in.
    */
   private seated(b: Body, dt: number): void {
-    const free = b.pose === 'sit' && !b.eating
+    const free = b.pose === 'sit' && !b.eating && !b.drill
     let want = 0
     if (free && b.poseTime > 1.5) {
       const slot = Math.floor(b.poseTime / (11 / this.tempo) + this.glance * 0.7)

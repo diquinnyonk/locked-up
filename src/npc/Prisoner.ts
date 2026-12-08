@@ -237,11 +237,26 @@ export class Prisoner extends Agent {
       const k = Math.floor(rng() * n)
       return n === 1 ? 0 : -half + (k * (half * 2)) / (n - 1)
     }
-    /** The gym: a third shadow-box, a third squat, a third curl. */
+    /**
+     * The gym, on the kit: working the punchbag, curls sat on a press
+     * bench, squats on the mat, curls at the dumbbell rack; or, with the
+     * kit taken, shadow-boxing in a free corner.
+     */
     const workout = (dwell: number): ActivitySpot => {
-      const t = anyTile('gym', 'fight', dwell)
       const r = rng()
-      return r < 0.34 ? t : { ...t, pose: 'stand', drill: r < 0.67 ? 1 : 2 }
+      const bag = f.punchbag
+      const kit: ActivitySpot | null =
+        r < 0.2
+          ? { x: bag.x + (rng() - 0.5) * 0.3, z: bag.z + 0.85, pose: 'fight', yaw: Math.PI, dwell }
+          : r < 0.45 && f.gymBenches.length
+            ? (() => {
+                const b = f.gymBenches[Math.floor(rng() * f.gymBenches.length)]
+                return { x: b.x, z: b.z + 0.3, pose: 'sit' as Pose, yaw: rng() < 0.5 ? Math.PI / 2 : -Math.PI / 2, dwell, drill: 2 }
+              })()
+            : r < 0.75
+              ? { x: f.gymMat.x + (rng() - 0.5) * 3, z: f.gymMat.z + (rng() - 0.5) * 1.2, pose: 'stand', yaw: 0, dwell, drill: 1 }
+              : { x: f.dumbbells.x + (rng() - 0.5) * 1.6, z: f.dumbbells.z + 0.8, pose: 'stand', yaw: 0, dwell, drill: 2 }
+      return kit && free(kit, 0.75) ? kit : anyTile('gym', 'fight', dwell)
     }
     const cellSpot = (): ActivitySpot => {
       const b = this.cell.bunks[this.bunk]
