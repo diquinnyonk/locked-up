@@ -422,6 +422,23 @@ function spoonGeometry(): BufferGeometry {
   return onBone(mergeGeometries([paint(handle.toNonIndexed(), HEX.metal), paint(bowl.toNonIndexed(), HEX.metal)]), 'handslot.r')
 }
 
+/** An officer's torch in the right hand: a black barrel, a wider head and
+ *  a bright lens, pointing along the hand. */
+function torchGeometry(): BufferGeometry {
+  // Along the hand slot's z, which runs out of the fist along the forearm.
+  const hand = bindPos('handslot.r')
+  const barrel = new CylinderGeometry(0.03, 0.03, 0.22, 10)
+  barrel.rotateX(Math.PI / 2)
+  barrel.translate(hand.x, hand.y, hand.z + 0.04)
+  const head = new CylinderGeometry(0.05, 0.035, 0.07, 12)
+  head.rotateX(Math.PI / 2)
+  head.translate(hand.x, hand.y, hand.z + 0.17)
+  const lens = new CylinderGeometry(0.042, 0.042, 0.012, 12)
+  lens.rotateX(Math.PI / 2)
+  lens.translate(hand.x, hand.y, hand.z + 0.21)
+  return onBone(mergeGeometries([paint(barrel.toNonIndexed(), HEX.ink), paint(head.toNonIndexed(), HEX.ink), paint(lens.toNonIndexed(), 0xfff3c4)]), 'handslot.r')
+}
+
 /** A payphone receiver in the right hand: a grip with a cup at each end. */
 function handsetGeometry(): BufferGeometry {
   const hand = bindPos('handslot.r')
@@ -466,6 +483,7 @@ const ACCESSORY = {
   shiv: shivGeometry(),
   spoon: spoonGeometry(),
   handset: handsetGeometry(),
+  torch: torchGeometry(),
   cap: capGeometry(),
   uniform: uniformGeometry(),
   clergy: clergyGeometry(),
@@ -594,6 +612,7 @@ export class Person {
       shiv: extra(ACCESSORY.shiv, 'handslot.r'),
       spoon: extra(ACCESSORY.spoon, 'handslot.r'),
       handset: extra(ACCESSORY.handset, 'handslot.r'),
+      torch: extra(ACCESSORY.torch, 'handslot.r'),
       cap: extra(ACCESSORY.cap, 'head'),
       uniform: extra(ACCESSORY.uniform, 'chest'),
       clergy: extra(ACCESSORY.clergy, 'chest'),
@@ -791,6 +810,7 @@ export class Person {
     this.root.visible = b.visible
     this.extras.shiv.visible = b.shiv
     this.extras.handset.visible = !b.shiv && b.pose === 'phone'
+    this.extras.torch.visible = this.carrying(b)
     this.extras.spoon.visible = !b.shiv && ((b.pose === 'sit' && !!b.eating) || (b.pose === 'search' && !!b.digging))
     if (!b.visible) return
     this.talk(b, delta)
@@ -1017,6 +1037,7 @@ export class Person {
     this.seated(b, dt)
     if (b.pose === 'search' && !b.digging) this.rummage(b, dt)
     else this.handsOn = 0
+    if (this.carrying(b)) this.shine(b)
     if (b.pose === 'phone') this.call(b, dt)
     else this.onPhone = 0
     // Kneeling to dig eases in and out like any other blend.
@@ -1336,6 +1357,25 @@ export class Person {
   }
 
   private kneel = 0
+
+  /** Holding a torch now: walking or standing about, not fighting or searching. */
+  private carrying(b: Body): boolean {
+    return !!b.torch && !b.shiv && (b.pose === 'walk' || b.pose === 'stand' || b.pose === 'talk')
+  }
+
+  /**
+   * The torch held out ahead and a little down, elbow bent, the forearm
+   * steady while the upper arm still swings a touch with the stride; it
+   * sweeps slowly side to side as they look about.
+   */
+  private shine(b: Body): void {
+    const sweep = Math.sin(b.poseTime * 0.6 + this.glance) * 0.18
+    this.turn('upperarm_r', AXIS_X, -0.25)
+    this.turn('upperarm_r', AXIS_Z, 0.1)
+    this.turn('lowerarm_r', AXIS_X, -0.2)
+    this.turn('lowerarm_r', AXIS_Y, 0.1 + sweep)
+    this.turn('hand_r', AXIS_X, 1.0)
+  }
   /** The sitting stance shown and how far into it they are. */
   private seat = 0
   private seatIn = 0

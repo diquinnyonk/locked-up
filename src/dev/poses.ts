@@ -51,6 +51,7 @@ const all: Spec[] = [
   { pose: 'stand', speed: 0, label: 'hips', style: { stance: 3 } },
   { pose: 'search', speed: 0, label: 'search' },
   { pose: 'phone', speed: 0, label: 'phone' },
+  { pose: 'walk', speed: 2.4, label: 'torch', style: { torch: true, top: HEX.guardShirt, trousers: HEX.guardTrousers, cap: true, uniform: true, hair: null } },
   { pose: 'sit', speed: 0, label: 'sitlean', seat: true, style: { stance: 1 } },
   { pose: 'sit', speed: 0, label: 'sitback', seat: true, style: { stance: 2 } },
   { pose: 'search', speed: 0, label: 'dig', style: { digging: true } },
@@ -74,7 +75,7 @@ const bodies = specs.map((s, i) => {
   b.speed = s.speed
   b.x = (i - (specs.length - 1) / 2) * 2.6
   b.z = 0
-  b.yaw = q.get('cam') === 'side' ? Math.PI / 2 : 0.5
+  b.yaw = q.get('yaw') !== null ? Number(q.get('yaw')) : q.get('cam') === 'side' ? Math.PI / 2 : 0.5
   if (s.seat) {
     const bench = new Mesh(box(1.2, 0.45, 0.45, { x: b.x, y: 0, z: b.z - 0.05 }, HEX.steel), toon(0xffffff, { tinted: true }))
     bench.layers.enable(SOLID_LAYER)

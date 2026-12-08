@@ -89,6 +89,8 @@ export interface Body {
   /** Forces a resting stance (1 folded arms, 2 hands behind, 3 hands on
    *  hips, 0 loose); left unset, each person picks their own now and then. */
   stance?: number
+  /** After dark, an officer's torch in the right hand, held out ahead. */
+  torch?: boolean
   /** Down on the knees scraping at the tunnel. */
   digging?: boolean
   /** A blow just landed: how hard (0..1), and where from. The renderer

@@ -388,7 +388,8 @@ engine.onUpdate((delta) => {
   tint.copy(day).lerp(night, dark)
   if (game.player.inVent) tint.multiplyScalar(0.42)
   setWorldTint(tint)
-  // After dark the officers carry torches: the eight nearest the player.
+  // After dark the officers carry torches (lit: the eight nearest the player).
+  for (const g of game.guards) g.body.torch = dark > 0.15 && g.ko <= 0
   if (dark > 0.05 && !game.player.inVent) {
     const me = game.player.body
     const lit = game.guards
