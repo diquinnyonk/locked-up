@@ -321,6 +321,35 @@ export class Game implements World {
     this.dynamic.rally(ph, 0.25)
   }
 
+  /**
+   * Anyone standing or sat still near the pool or table-tennis table, the
+   * players included, follows the ball in play with their eyes.
+   */
+  private spectate(): void {
+    const ping = { x: 0, y: 0, z: 0 }
+    const pool = { x: 0, y: 0, z: 0 }
+    const rally = this.dynamic.pingWatch(ping)
+    const cloth = this.dynamic.poolWatch(pool)
+    const pt = this.fixtures.pingTable
+    const qt = this.fixtures.poolTable
+    for (const p of this.prisoners) {
+      const b = p.body
+      let src: { x: number; y: number; z: number } | null = null
+      if (b.visible && b.speed < 0.3 && (b.pose === 'stand' || b.pose === 'sit' || b.pose === 'talk')) {
+        if (rally && Math.abs(b.x - pt.x) < 4.5 && Math.abs(b.z - pt.z) < 3.5) src = ping
+        else if (cloth && (b.cue || p.body.watch) && Math.abs(b.x - qt.x) < 4.5 && Math.abs(b.z - qt.z) < 3.5) src = pool
+        else if (cloth && Math.abs(b.x - qt.x) < 3.4 && Math.abs(b.z - qt.z) < 2.6) src = pool
+      }
+      if (!src) b.watch = undefined
+      else {
+        const w = (b.watch ??= { x: 0, y: 0, z: 0 })
+        w.x = src.x
+        w.y = src.y
+        w.z = src.z
+      }
+    }
+  }
+
   private spawnPeople(): void {
     // Prisoners: two to every cell, except the player's, which has one other.
     let index = 0
@@ -890,6 +919,7 @@ export class Game implements World {
     // The treadmill runs at the pace of whoever is on it (the belt's
     // speed in metres a second is near enough the stride's).
     this.tableTennis(delta)
+    this.spectate()
     const runner = this.prisoners.find((p) => p.treadmill > 0 && p.body.pose === 'walk')
     this.dynamic.setTreadmillSpeed(runner ? runner.body.speed * 0.8 : 0)
     this.dynamic.update(delta, {

@@ -667,6 +667,8 @@ export class Person {
    *  person ahead), set each frame by People; null for no one. */
   readonly target = new Vector3()
   hasTarget = false
+  /** Following a ball: the head keeps up with it. */
+  tracking = false
   /** The head's turn and nod now, eased, and how much it is looking. */
   private headYaw = 0
   private headPitch = 0
@@ -1395,7 +1397,8 @@ export class Person {
       if (Math.abs(d) < 1.75) {
         yaw = clamp(d, -1.15, 1.15)
         const dist = Math.max(0.6, Math.hypot(dx, dz))
-        pitch = clamp(-(this.target.y - (b.y + 1.5 * b.height)) / dist, -0.35, 0.35)
+        const eye = b.y + (b.pose === 'sit' ? 1.05 : 1.5) * b.height
+        pitch = clamp(-(this.target.y - eye) / dist, -0.35, this.tracking ? 0.55 : 0.35)
       }
     } else if (free && this.shownSpeed < 0.3) {
       // Idle glances: long looks one way, then another.
@@ -1405,7 +1408,7 @@ export class Person {
     }
     // Running, the head stays with the body.
     const hold = 1 - smooth(2.5, 5, this.shownSpeed) * 0.8
-    const k = dt <= 0 ? 1 : 1 - Math.exp(-dt * 5)
+    const k = dt <= 0 ? 1 : 1 - Math.exp(-dt * (this.tracking ? 11 : 5))
     this.headYaw += (yaw * hold - this.headYaw) * k
     this.headPitch += (pitch * hold - this.headPitch) * k
     if (Math.abs(this.headYaw) + Math.abs(this.headPitch) < 0.004) return
@@ -2217,8 +2220,13 @@ export class People {
       p.chatting = false
       // Standing about with someone close by, and the player not near:
       // they turn to each other and pass the time, taking turns to talk.
-      const partner = d >= 4 && i > 0 ? this.partnerOf(bodies, count, i) : -1
-      if (partner >= 0) {
+      const partner = d >= 4 && i > 0 && !b.watch ? this.partnerOf(bodies, count, i) : -1
+      p.tracking = !!b.watch
+      if (b.watch) {
+        // A ball in play: the eyes follow it, quicker than a person.
+        p.target.set(b.watch.x, b.watch.y, b.watch.z)
+        p.hasTarget = true
+      } else if (partner >= 0) {
         const o = bodies[partner]
         p.target.set(o.x, o.y + 1.5 * o.height, o.z)
         p.hasTarget = true

@@ -161,6 +161,38 @@ export class Dynamic {
     return true
   }
 
+  /**
+   * Where the eye goes at the pool table: the fastest ball rolling, or the
+   * white when all are still. False with no table.
+   */
+  poolWatch(out: { x: number; y: number; z: number }): boolean {
+    const t = this.pool
+    if (!t) return false
+    let best = t.balls[0]
+    let fast = 0.05
+    for (const b of t.balls) {
+      const v = Math.hypot(b.vx, b.vz)
+      if (v > fast) {
+        fast = v
+        best = b
+      }
+    }
+    out.x = best.x
+    out.y = 0.96
+    out.z = best.z
+    return true
+  }
+
+  /** Where the table-tennis ball is, if a rally is on. */
+  pingWatch(out: { x: number; y: number; z: number }): boolean {
+    const b = this.pingBall
+    if (!b || !b.visible) return false
+    out.x = b.position.x
+    out.y = b.position.y
+    out.z = b.position.z
+    return true
+  }
+
   /** Clicks of ball on ball since last asked (for the sound). */
   clicks = 0
 

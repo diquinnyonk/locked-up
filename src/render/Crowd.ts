@@ -99,6 +99,8 @@ export interface Body {
   bat?: boolean
   /** In a rally: seconds until the ball reaches their bat (unset: no rally). */
   rally?: number
+  /** A ball in play to follow with the eyes (unset: nothing). */
+  watch?: { x: number; y: number; z: number }
   /** Playing pool: a cue in hand, leaning in over the table for shots. */
   cue?: boolean
   /** Down on the knees scraping at the tunnel. */
