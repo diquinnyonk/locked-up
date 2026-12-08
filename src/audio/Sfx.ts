@@ -114,6 +114,59 @@ export class Sfx {
     }
   }
 
+  /**
+   * A radio keyed: the squelch tone, a hiss of static under the voice, and
+   * the click of the button let go.
+   */
+  radio(volume: number, length = 1.6): void {
+    const ctx = this.ctx
+    if (!ctx || !this.master || volume < 0.02) return
+    const now = ctx.currentTime
+    // Squelch: a short high beep.
+    const o = ctx.createOscillator()
+    o.type = 'square'
+    o.frequency.value = 1750
+    const og = ctx.createGain()
+    og.gain.setValueAtTime(0.0001, now)
+    og.gain.exponentialRampToValueAtTime(0.09 * volume, now + 0.005)
+    og.gain.exponentialRampToValueAtTime(0.0001, now + 0.09)
+    o.connect(og).connect(this.master)
+    o.start(now)
+    o.stop(now + 0.1)
+    // Static: band-passed noise, breathing a little as if under speech.
+    const len = Math.floor(ctx.sampleRate * length)
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate)
+    const d = buf.getChannelData(0)
+    for (let i = 0; i < len; i++) d[i] = cosmetic() * 2 - 1
+    const src = ctx.createBufferSource()
+    src.buffer = buf
+    const bp = ctx.createBiquadFilter()
+    bp.type = 'bandpass'
+    bp.frequency.value = 2200
+    bp.Q.value = 0.8
+    const g = ctx.createGain()
+    const t0 = now + 0.08
+    g.gain.setValueAtTime(0.0001, t0)
+    g.gain.exponentialRampToValueAtTime(0.05 * volume, t0 + 0.03)
+    for (let k = 1; k < 8; k++) g.gain.setValueAtTime((0.03 + cosmetic() * 0.035) * volume, t0 + (k / 8) * (length - 0.15))
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + length)
+    src.connect(bp).connect(g).connect(this.master)
+    src.start(t0)
+    src.stop(t0 + length + 0.05)
+    // The click as the button comes up.
+    const c = ctx.createOscillator()
+    c.type = 'square'
+    c.frequency.value = 900
+    const cg = ctx.createGain()
+    const t1 = t0 + length
+    cg.gain.setValueAtTime(0.0001, t1)
+    cg.gain.exponentialRampToValueAtTime(0.07 * volume, t1 + 0.003)
+    cg.gain.exponentialRampToValueAtTime(0.0001, t1 + 0.04)
+    c.connect(cg).connect(this.master)
+    c.start(t1)
+    c.stop(t1 + 0.05)
+  }
+
   /** Where you are and how it is going, for the ambience and the music. */
   scene(scene: Scene): void {
     this.soundscape?.update(scene)

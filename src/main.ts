@@ -124,6 +124,8 @@ const smoothstep01 = (v: number) => {
   return x * x * (3 - 2 * x)
 }
 let hitStop = 0
+/** Officers on the radio last frame, so each call crackles once. */
+const radioOn = new Set<unknown>()
 
 const form = document.getElementById('name-form') as HTMLFormElement
 const nameInput = document.getElementById('name') as HTMLInputElement
@@ -286,7 +288,7 @@ function welcome(): void {
   )
 }
 
-;(window as unknown as { __lockedUp: unknown }).__lockedUp = { game, engine, pipeline }
+;(window as unknown as { __lockedUp: unknown }).__lockedUp = { game, engine, pipeline, sfx }
 
 const day = new Color(1, 1, 1)
 const night = new Color(0.4, 0.46, 0.72)
@@ -367,6 +369,16 @@ engine.onUpdate((delta) => {
     if (game.dynamic.pots > 0) {
       sfx.tock(0.6 * near(game.fixtures.poolTable), 420, 0.12)
       game.dynamic.pots = 0
+    }
+    // An officer keying a radio within earshot.
+    for (const g of game.guards) {
+      const on = !!g.body.radio
+      if (on && !radioOn.has(g)) {
+        const d = Math.hypot(g.body.x - me.x, g.body.z - me.z)
+        if (d < 18) sfx.radio(1 - d / 18, 2.1)
+      }
+      if (on) radioOn.add(g)
+      else radioOn.delete(g)
     }
     const pings = game.dynamic.pings
     if (pings.bat + pings.table > 0) {
