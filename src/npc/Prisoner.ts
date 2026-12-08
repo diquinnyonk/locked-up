@@ -218,6 +218,23 @@ export class Prisoner extends Agent {
       const t = w.grid.randomTileIn(zone, rng)
       return { x: (t.tx + 0.5) * TILE + (rng() - 0.5), z: (t.ty + 0.5) * TILE + (rng() - 0.5), pose, dwell }
     }
+    // Nobody takes a place someone else has already: a seat on a bench, a
+    // washer, a phone. Up to a few tries for a free one, then elsewhere.
+    const others = w.prisoners.filter((o) => o !== this && o.spot)
+    const free = (s: ActivitySpot, r: number) => !others.some((o) => Math.abs(o.spot!.x - s.x) < r && Math.abs(o.spot!.z - s.z) < r)
+    const pick = (make: () => ActivitySpot, r = 0.75, tries = 6): ActivitySpot | null => {
+      for (let i = 0; i < tries; i++) {
+        const s = make()
+        if (free(s, r)) return s
+      }
+      return null
+    }
+    /** A seat along a bench (or a pew), the seats a body's width apart. */
+    const seat = (half: number) => {
+      const n = Math.max(1, Math.floor((half * 2) / 0.8) + 1)
+      const k = Math.floor(rng() * n)
+      return n === 1 ? 0 : -half + (k * (half * 2)) / (n - 1)
+    }
     const cellSpot = (): ActivitySpot => {
       const b = this.cell.bunks[this.bunk]
       return this.bunk === 0
@@ -230,22 +247,32 @@ export class Prisoner extends Agent {
       case 'lunch':
       case 'dinner': {
         const benches = f.benches.filter((b) => b.zone === 'hub')
-        const b = benches[Math.floor(rng() * benches.length)]
-        spot = { x: b.x + (rng() - 0.5) * 3.6, z: b.z, pose: 'sit', yaw: b.z > 40 ? Math.PI : 0, dwell: 25, eat: true }
+        const meal = () => {
+          const b = benches[Math.floor(rng() * benches.length)]
+          return { x: b.x + seat(1.6), z: b.z, pose: 'sit' as Pose, yaw: b.z > 40 ? Math.PI : 0, dwell: 25, eat: true }
+        }
+        spot = pick(meal, 0.6, 10) ?? meal()
         break
       }
       case 'work':
         if (this.block === 'A' || this.block === 'B') {
-          const m = f.washers[Math.floor(rng() * f.washers.length)]
-          spot = rng() < 0.6 ? { x: m.x + (rng() - 0.5), z: m.z + 0.3, pose: 'search', yaw: Math.PI, dwell: 10 } : anyTile('laundry')
-        } else spot = anyTile(`block${this.block}`, 'search', 5)
+          // A washer each, a few more about the room; the rest clean the block.
+          const washer = () => {
+            const m = f.washers[Math.floor(rng() * f.washers.length)]
+            return { x: m.x + (rng() - 0.5) * 0.4, z: m.z + 0.3, pose: 'search' as Pose, yaw: Math.PI, dwell: 10 }
+          }
+          spot = (rng() < 0.6 ? pick(washer, 0.8) : null) ?? pick(() => anyTile('laundry'), 1.1) ?? pick(() => anyTile(`block${this.block}`, 'search', 5), 1.1) ?? anyTile(`block${this.block}`, 'search', 5)
+        } else spot = pick(() => anyTile(`block${this.block}`, 'search', 5), 1.1) ?? anyTile(`block${this.block}`, 'search', 5)
         break
       case 'yard': {
         const r = rng()
         if (r < 0.3) {
           const benches = f.benches.filter((b) => b.zone === 'yard')
-          const b = benches[Math.floor(rng() * benches.length)]
-          spot = { x: b.x + (rng() - 0.5) * 2.5, z: b.z, pose: 'sit', dwell: 20 }
+          spot =
+            pick(() => {
+              const b = benches[Math.floor(rng() * benches.length)]
+              return { x: b.x + seat(1.0), z: b.z, pose: 'sit', dwell: 20 }
+            }, 0.6) ?? anyTile('yard', 'stand', 6)
         } else if (r > 0.88) spot = anyTile('gym', 'fight', 12)
         else {
           // Most join someone already standing about, their own firm's
@@ -277,21 +304,36 @@ export class Prisoner extends Agent {
           // quiet word with the Almighty in the chapel.
           const room = ['gym', 'library', 'chapel'][Math.floor(rng() * 3)]
           if (room === 'chapel' && f.pews.length) {
-            const pew = f.pews[Math.floor(rng() * f.pews.length)]
-            spot = { x: pew.x, z: pew.z + (rng() - 0.5) * 1.8, pose: 'sit', yaw: -Math.PI / 2, dwell: 20 }
-          } else spot = anyTile(room, room === 'gym' ? 'fight' : 'sit', 15)
+            spot =
+              pick(() => {
+                const pew = f.pews[Math.floor(rng() * f.pews.length)]
+                return { x: pew.x, z: pew.z + seat(0.8), pose: 'sit', yaw: -Math.PI / 2, dwell: 20 }
+              }, 0.6) ?? anyTile('hub', 'stand', 10)
+          } else spot = pick(() => anyTile(room, room === 'gym' ? 'fight' : 'sit', 15), 1.0) ?? anyTile('hub', 'stand', 10)
         } else if (r < 0.35) {
           const pt = f.poolTable
           const a = rng() * Math.PI * 2
           spot = { x: pt.x + Math.cos(a) * 2.8, z: pt.z + Math.sin(a) * 1.8, pose: 'stand', dwell: 12 }
-        } else if (r < 0.5) spot = anyTile('games', 'sit', 15)
+        } else if (r < 0.5) spot = pick(() => anyTile('games', 'sit', 15), 1.0) ?? anyTile('hub', 'stand', 10)
         else if (r < 0.65) {
-          const ph = f.phones[Math.floor(rng() * f.phones.length)]
-          spot = { x: ph.x, z: ph.z - 0.6, pose: 'phone', yaw: Math.PI, dwell: 15 }
+          // A phone to yourself; the rest queue up behind, or give up.
+          spot =
+            pick(() => {
+              const ph = f.phones[Math.floor(rng() * f.phones.length)]
+              return { x: ph.x, z: ph.z - 0.6, pose: 'phone', yaw: Math.PI, dwell: 15 }
+            }, 0.5) ??
+            pick(() => {
+              const ph = f.phones[Math.floor(rng() * f.phones.length)]
+              return { x: ph.x + (rng() - 0.5) * 0.3, z: ph.z - 1.5, pose: 'stand', yaw: Math.PI, dwell: 10 }
+            }, 0.6) ??
+            anyTile('hub', 'stand', 10)
         } else if (r < 0.75) {
-          const sh = f.showerHeads[Math.floor(rng() * f.showerHeads.length)]
-          spot = { x: sh.x, z: sh.z, pose: 'stand', dwell: 10 }
-        } else if (r < 0.88) spot = anyTile('hub', 'stand', 10)
+          spot =
+            pick(() => {
+              const sh = f.showerHeads[Math.floor(rng() * f.showerHeads.length)]
+              return { x: sh.x, z: sh.z, pose: 'stand', dwell: 10 }
+            }, 0.6) ?? anyTile('hub', 'stand', 10)
+        } else if (r < 0.88) spot = pick(() => anyTile('hub', 'stand', 10), 0.9) ?? anyTile('hub', 'stand', 10)
         else spot = cellSpot()
         break
       }
