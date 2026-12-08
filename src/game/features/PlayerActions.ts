@@ -119,6 +119,10 @@ export class PlayerActions {
     const p = this.game.player
     const b = p.body
     if (p.inVent) return
+    if (this.game.pinging != null) {
+      this.game.swingBat()
+      return
+    }
     this.game.punchTimer = 0.55
     const weapon = p.inventory.weapon
     const fx = Math.sin(b.yaw)

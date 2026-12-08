@@ -143,6 +143,10 @@ export class PromptBuilder {
       const dz = Math.abs(b.z - f.poolTable.z)
       if (dx < 2.7 && dz < 1.8 && b.cueTime == null && !p.inVent && !this.game.clock.locked) add('E', 'Play a shot at pool', () => this.game.playPool())
     }
+    if (this.game.pinging != null) {
+      const sc = this.game.pingScore
+      add('F', `Return the ball as it comes to you${sc ? ` (${sc.me} - ${sc.them})` : ''}`, () => this.game.swingBat())
+    }
     if (this.game.pinging == null && !p.inVent && !this.game.clock.locked)
       for (const end of [-1, 1]) {
         const ex = f.pingTable.x + end * 2.05

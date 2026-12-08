@@ -187,6 +187,9 @@ export class Game implements World {
     b.bat = true
     b.pose = 'stand'
     this.pinging = end
+    // A fresh serve once you are ready, not a ball already on its way.
+    this.pingPause = 1.5
+    this.pingSwing = -1
   }
 
   /** Balls you have potted at the pool table. */
@@ -370,13 +373,60 @@ export class Game implements World {
       this.dynamic.rally(null, 0)
       return
     }
+    if (this.pinging == null) this.pingScore = null
+    // Between points: the ball is dead a moment, then served again.
+    if (this.pingPause > 0) {
+      this.pingPause -= delta
+      west.rally = east.rally = undefined
+      this.dynamic.rally(null, 0)
+      if (this.pingPause > 0) return
+      this.rallyPhase = 0
+    }
     const cross = 0.85
+    const before = this.rallyPhase
     this.rallyPhase = (this.rallyPhase + delta / cross) % 2
     const ph = this.rallyPhase
+    // A stroke is played as the phase passes an end: west at 0 (and 2), east at 1.
+    const westHit = ph < before
+    const eastHit = before < 1 && ph >= 1
+    if (this.pinging != null && (westHit || eastHit)) {
+      const mine = (this.pinging === -1) === westHit
+      const score = (this.pingScore ??= { me: 0, them: 0 })
+      let point: 'me' | 'them' | null = null
+      if (mine) {
+        // Yours to return: F as it comes to you.
+        if (this.pingSwing < 0 || this.pingSwing > 0.4) point = 'them'
+      } else if (this.rng() < 0.12) point = 'me'
+      this.pingSwing = -1
+      if (point) {
+        score[point]++
+        this.pingPause = 1.3
+        this.dynamic.rally(null, 0)
+        const line = `${score.me} - ${score.them}`
+        if (score.me >= 7 || score.them >= 7) {
+          const won = score.me > score.them
+          this.toast(won ? `Game to you, ${line}. They want a rematch.` : `Lost ${line}. "Again?"`, won ? 'good' : 'neutral')
+          this.pingScore = { me: 0, them: 0 }
+        } else this.toast(point === 'me' ? `They miss. ${line}` : `You miss it. ${line}`, point === 'me' ? 'good' : 'neutral')
+        return
+      }
+    }
+    if (this.pingSwing >= 0) this.pingSwing += delta
     // West hits at 0 (and 2), east at 1.
     west.rally = ((2 - ph) % 2) * cross
     east.rally = (((1 - ph) % 2) + 2) % 2 * cross
     this.dynamic.rally(ph, 0.25)
+  }
+
+  /** Table tennis: the score in your game, the dead time between points,
+   *  and how long since you swung (-1: not yet this stroke). */
+  pingScore: { me: number; them: number } | null = null
+  private pingPause = 0
+  pingSwing = -1
+
+  /** F at the table-tennis table: a swing at the ball coming to you. */
+  swingBat(): void {
+    if (this.pingSwing < 0) this.pingSwing = 0
   }
 
   /**
