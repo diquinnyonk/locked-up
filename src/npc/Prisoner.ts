@@ -247,7 +247,21 @@ export class Prisoner extends Agent {
           const b = benches[Math.floor(rng() * benches.length)]
           spot = { x: b.x + (rng() - 0.5) * 2.5, z: b.z, pose: 'sit', dwell: 20 }
         } else if (r > 0.88) spot = anyTile('gym', 'fight', 12)
-        else spot = anyTile('yard', 'stand', 4 + rng() * 8)
+        else {
+          // Most join someone already standing about, their own firm's
+          // first, and face them: the yard falls into little knots.
+          const standing = w.prisoners.filter((o) => o !== this && o.spot?.pose === 'stand' && w.grid.zoneAtWorld(o.spot.x, o.spot.z) === 'yard')
+          const mates = standing.filter((o) => o.gang === this.gang)
+          const pool = mates.length && rng() < 0.7 ? mates : standing
+          const near = (o: Prisoner) => w.prisoners.filter((q) => q.spot && Math.abs(q.spot.x - o.spot!.x) + Math.abs(q.spot.z - o.spot!.z) < 2.5).length
+          const host = rng() < 0.65 && pool.length ? pool[Math.floor(rng() * pool.length)] : null
+          const a = rng() * Math.PI * 2
+          const x = host ? host.spot!.x + Math.sin(a) * 1.15 : 0
+          const z = host ? host.spot!.z + Math.cos(a) * 1.15 : 0
+          if (host && near(host) < 4 && w.grid.zoneAtWorld(x, z) === 'yard') {
+            spot = { x, z, pose: 'stand', yaw: Math.atan2(host.spot!.x - x, host.spot!.z - z), dwell: 8 + rng() * 10 }
+          } else spot = anyTile('yard', 'stand', 4 + rng() * 8)
+        }
         break
       }
       case 'association':

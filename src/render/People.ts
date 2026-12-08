@@ -779,7 +779,7 @@ export class Person {
     this.talk(b, delta)
     this.blink(b, delta)
     // Breathing out: every three seconds or so at rest, faster on the move.
-    this.breathIn -= delta * (1 + this.shownSpeed * 0.4 + (b.talking ? 0.5 : 0))
+    this.breathIn -= delta * (1 + this.shownSpeed * 0.4 + (b.talking || this.chatting ? 0.5 : 0))
     if (this.breathIn <= 0) {
       this.breathIn += 2.8 + cosmetic() * 0.8
       this.exhale = b.pose !== 'down' && b.pose !== 'crawl'
@@ -1089,7 +1089,7 @@ export class Person {
    *  little pauses between words. */
   private talk(b: Body, delta: number): void {
     let open = 0.18
-    if (b.talking && b.pose !== 'sleep' && b.pose !== 'down') {
+    if ((b.talking || this.chatting) && b.pose !== 'sleep' && b.pose !== 'down') {
       this.mouthTime += delta
       const t = this.mouthTime
       const words = Math.sin(t * 2.3) + Math.sin(t * 3.7 + 1.3) * 0.6 > -0.7
@@ -1173,7 +1173,7 @@ export class Person {
    */
   private gesture(b: Body, dt: number): void {
     const free = (b.pose === 'stand' || b.pose === 'talk') && this.shownSpeed < 0.6
-    const talking = free && b.talking
+    const talking = free && (b.talking || this.chatting)
     const t = this.mouthTime
     let wantR = 0
     let wantL = 0
@@ -1236,6 +1236,9 @@ export class Person {
     this.turn('chest', AXIS_X, 0.06 + 0.04 * up)
     this.chewing = ph > 0.42 && ph < 0.95
   }
+
+  /** Passing the time with whoever stands next to them: their turn to talk. */
+  chatting = false
 
   /** Between mouthfuls the jaw works. */
   private chewing = false
@@ -1407,6 +1410,35 @@ export class People {
   }
 
   private frame = 0
+  private clock = 0
+  /** Who each person is passing the time with (-1: nobody); refreshed
+   *  every half second or so, a few people each frame. */
+  private partners: number[] = []
+
+  private partnerOf(bodies: Body[], count: number, i: number): number {
+    const idle = (b: Body) => b.visible && (b.pose === 'stand' || b.pose === 'talk') && b.speed < 0.2
+    if ((this.frame + i) % 30 === 0 || this.partners[i] === undefined) {
+      let best = -1
+      let bestD = 1.9
+      const b = bodies[i]
+      if (idle(b))
+        for (let j = 1; j < count; j++) {
+          if (j === i || !idle(bodies[j])) continue
+          const dd = Math.abs(bodies[j].x - b.x) + Math.abs(bodies[j].z - b.z)
+          if (dd < bestD) {
+            bestD = dd
+            best = j
+          }
+        }
+      this.partners[i] = best
+    }
+    const j = this.partners[i]
+    // Still both standing about, still together?
+    if (j < 0 || j >= count) return -1
+    const b = bodies[i]
+    const o = bodies[j]
+    return idle(b) && idle(o) && Math.abs(o.x - b.x) + Math.abs(o.z - b.z) < 2.2 ? j : -1
+  }
   /** A foot landed: who, and how hard (0..1, a stroll to a sprint). */
   onStep: ((index: number, body: Body, strength: number) => void) | null = null
   /** A blow landed on them: how hard (0..1) and where their chest is. */
@@ -1421,6 +1453,7 @@ export class People {
     const count = Math.min(bodies.length, this.capacity)
     const focus = bodies[0]
     this.frame++
+    this.clock += delta
     for (let i = 0; i < count; i++) {
       const b = bodies[i]
       const d = focus ? Math.abs(b.x - focus.x) + Math.abs(b.z - focus.z) : 0
@@ -1430,7 +1463,22 @@ export class People {
       // Who they look at: near people watch the player go by; the player
       // looks at whoever is nearest ahead of them.
       p.hasTarget = false
-      if (focus && d < 7 && b.visible) {
+      p.chatting = false
+      // Standing about with someone close by, and the player not near:
+      // they turn to each other and pass the time, taking turns to talk.
+      const partner = d >= 4 && i > 0 ? this.partnerOf(bodies, count, i) : -1
+      if (partner >= 0) {
+        const o = bodies[partner]
+        p.target.set(o.x, o.y + 1.5 * o.height, o.z)
+        p.hasTarget = true
+        const a = Math.min(i, partner)
+        const c = Math.max(i, partner)
+        const beat = (this.clock + ((a * 7.31 + c * 3.17) % 5)) / (2.4 + ((a + c) % 3) * 0.7)
+        // Turns, with a pause now and then when neither speaks.
+        const turn = Math.floor(beat)
+        const quiet = (turn * 13 + a) % 5 === 0
+        p.chatting = !quiet && (turn % 2 === 0) === (i === a) && !b.talking
+      } else if (focus && d < 7 && b.visible) {
         if (i > 0) {
           if (focus.visible && d > 0.2) {
             p.target.set(focus.x, focus.y + 1.5 * focus.height, focus.z)
