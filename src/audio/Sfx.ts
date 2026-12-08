@@ -14,6 +14,8 @@ const STEP = {
   tarmac: { freq: 1400, q: 0.9, loud: 0.5, decay: 0.09 },
   snow: { freq: 2300, q: 0.7, loud: 0.42, decay: 0.05 },
   wet: { freq: 3200, q: 0.55, loud: 0.55, decay: 0.12 },
+  /** A tool biting into concrete and grit: bright, short, scratchy. */
+  grit: { freq: 2600, q: 1.1, loud: 0.6, decay: 0.08 },
 }
 
 export class Sfx {
@@ -47,7 +49,7 @@ export class Sfx {
    * the sound: a dull knock on lino, a scuff on tarmac, a soft crunch in
    * snow (a little burst of grains, held longer) or a slap on wet ground.
    */
-  step(volume: number, ground: 'floor' | 'tarmac' | 'snow' | 'wet'): void {
+  step(volume: number, ground: keyof typeof STEP): void {
     const ctx = this.ctx
     if (!ctx || !this.master || volume < 0.02) return
     const now = ctx.currentTime
@@ -66,7 +68,7 @@ export class Sfx {
     const kind = STEP[ground]
     const parts: [number, number][] = [[0, 1], [0.035 + cosmetic() * 0.02, 0.45]]
     // Snow crunches: the weight settles through it in a few small bursts.
-    if (ground === 'snow') for (let k = 0; k < 3; k++) parts.push([0.05 + k * 0.03 + cosmetic() * 0.02, 0.35 - k * 0.08])
+    if (ground === 'snow' || ground === 'grit') for (let k = 0; k < 3; k++) parts.push([0.05 + k * 0.03 + cosmetic() * 0.02, 0.35 - k * 0.08])
     for (const [delay, weight] of parts) {
       const src = ctx.createBufferSource()
       src.buffer = this.noise

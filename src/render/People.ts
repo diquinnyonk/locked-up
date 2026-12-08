@@ -774,7 +774,7 @@ export class Person {
   update(b: Body, delta: number, animate = true): void {
     this.root.visible = b.visible
     this.extras.shiv.visible = b.shiv
-    this.extras.spoon.visible = !b.shiv && b.pose === 'sit' && !!b.eating
+    this.extras.spoon.visible = !b.shiv && ((b.pose === 'sit' && !!b.eating) || (b.pose === 'search' && !!b.digging))
     if (!b.visible) return
     this.talk(b, delta)
     this.blink(b, delta)
@@ -947,7 +947,10 @@ export class Person {
         this.ask('Cheer')
         break
       case 'search':
-        this.ask('PickUp')
+        if (b.digging) {
+          this.fade = 0.35
+          this.ask('Idle')
+        } else this.ask('PickUp')
         break
     }
   }
@@ -995,6 +998,10 @@ export class Person {
     this.gesture(b, dt)
     this.rest(b, dt)
     if (b.pose === 'sit' && b.eating) this.eat(b)
+    // Kneeling to dig eases in and out like any other blend.
+    const kneel = b.pose === 'search' && !!b.digging
+    this.kneel += ((kneel ? 1 : 0) - this.kneel) * (dt <= 0 ? 1 : 1 - Math.exp(-dt * 4))
+    if (this.kneel > 0.003) this.dig(b, this.kneel)
     const creeping = !!b.sneak && (b.pose === 'walk' || b.pose === 'stand')
     this.crouch += ((creeping ? 1 : 0) - this.crouch) * (dt <= 0 ? 1 : 1 - Math.exp(-dt * 7))
     if (this.crouch > 0.003) this.creep(this.crouch)
@@ -1305,6 +1312,61 @@ export class Person {
     }
   }
 
+  private kneel = 0
+
+  /**
+   * Digging the tunnel: down on both knees over the hole, bent low, both
+   * hands round the tool. Each stroke is a wind-up, a hard stab down into
+   * the floor, a twist and drag back to lever the rubble out; now and then
+   * a pause to sit back and look over a shoulder for the screws.
+   */
+  private dig(b: Body, k: number): void {
+    const len = 1.05 / this.tempo
+    const t = b.poseTime + this.glance
+    const ph = (t % len) / len
+    // The stroke: lift (0..0.35), stab (0.35..0.45), drag (0.45..0.85), rest.
+    const lift = ph < 0.35 ? ease(ph / 0.35) : ph < 0.45 ? 1 - ease((ph - 0.35) / 0.1) : 0
+    const drag = ph < 0.45 ? 0 : ph < 0.85 ? ease((ph - 0.45) / 0.4) : 1 - ease((ph - 0.85) / 0.15)
+    // Every eighth stroke or so, a look round.
+    const look = ((t / len) % 8) / 8
+    const wary = look > 0.86 ? Math.sin(((look - 0.86) / 0.14) * Math.PI) : 0
+    const work = k * (1 - wary * 0.85)
+    const footY = () => Math.min(this.boneWorld('foot_l').y, this.boneWorld('foot_r').y, this.boneWorld('lowerleg_l').y, this.boneWorld('lowerleg_r').y)
+    const before = footY()
+    // Knees down: thighs a little forward, shins folded back along the floor.
+    this.turn('upperleg_l', AXIS_X, -0.35 * k)
+    this.turn('upperleg_r', AXIS_X, -0.45 * k)
+    this.turn('lowerleg_l', AXIS_X, 1.75 * k)
+    this.turn('lowerleg_r', AXIS_X, 1.75 * k)
+    this.turn('foot_l', AXIS_X, 0.6 * k)
+    this.turn('foot_r', AXIS_X, 0.6 * k)
+    // Bent over the hole, rocking into each stab.
+    this.turn('hips', AXIS_X, (0.35 + 0.06 * lift - 0.05 * drag) * k * (1 - wary * 0.6))
+    this.turn('spine', AXIS_X, (0.3 - 0.1 * lift + 0.08 * (1 - lift) * (1 - drag)) * k * (1 - wary * 0.5))
+    this.turn('chest', AXIS_X, (0.2 - 0.08 * lift) * k)
+    // Head up a little to see the work; on a look round, up and over the shoulder.
+    this.turn('head', AXIS_X, (-0.25 - 0.25 * wary) * k)
+    this.turn('head', AXIS_Y, wary * 0.9 * (Math.sin(this.glance) > 0 ? 1 : -1) * k)
+    // Both hands to the floor in front, raised and driven down together.
+    for (const [side, out] of [['r', -1], ['l', 1]] as const) {
+      this.turn(`upperarm_${side}`, AXIS_X, (-0.45 - 1.25 * lift + 0.25 * drag) * work - 0.25 * k * wary)
+      this.turn(`upperarm_${side}`, AXIS_Z, -out * 0.2 * k)
+      this.turn(`lowerarm_${side}`, AXIS_X, (-0.2 - 1.2 * lift - 0.35 * drag) * work)
+    }
+    this.turn('hand_r', AXIS_X, (0.5 - 0.6 * lift + 0.3 * drag) * work)
+    this.turn('hand_r', AXIS_Z, 0.4 * drag * work)
+    this.turn('hand_l', AXIS_X, 0.3 * work)
+    this.root.position.y -= footY() - before + 0.02 * k
+    const bit = ph >= 0.42 && wary < 0.05
+    if (bit && this.lastPh < 0.42) this.stab = true
+    this.lastPh = ph
+  }
+
+  private lastPh = 0
+
+  /** The tool just bit into the floor this frame (for a spray of dirt). */
+  stab = false
+
   /** Passing the time with whoever stands next to them: their turn to talk. */
   chatting = false
 
@@ -1512,6 +1574,7 @@ export class People {
   /** A blow landed on them: how hard (0..1) and where their chest is. */
   onImpact: ((index: number, body: Body, strength: number, chest: Vector3) => void) | null = null
   /** They breathed out: where their mouth is, and which way they face. */
+  onDig: ((index: number, body: Body) => void) | null = null
   onBreath: ((index: number, body: Body, mouth: Vector3, yaw: number) => void) | null = null
 
   /** Bodies[0] is the player. Anyone far from them animates less often,
@@ -1575,6 +1638,10 @@ export class People {
       if (p.impact > 0) {
         if (p.seen && b.visible && this.onImpact) this.onImpact(i, b, p.impact, p.chestAt(tmpV))
         p.impact = 0
+      }
+      if (p.stab) {
+        if (p.seen && b.visible && this.onDig) this.onDig(i, b)
+        p.stab = false
       }
       if (p.exhale) {
         if (p.seen && b.visible && this.onBreath) this.onBreath(i, b, p.mouthAt(tmpV), p.faceYaw)

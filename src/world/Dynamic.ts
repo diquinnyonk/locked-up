@@ -436,6 +436,32 @@ export class Dynamic {
     }
   }
 
+  /** A tool stabbed into the tunnel floor: grit and chips thrown up and
+   *  out of the hole, falling back, and a little dust hanging over it. */
+  dig(x: number, z: number, yaw: number): void {
+    for (const style of [GRIT, DUST]) {
+      let pool = this.kicks.get(style)
+      if (!pool) {
+        pool = new Puffs(90, style)
+        this.kicks.set(style, pool)
+        this.group.add(pool.points)
+      }
+    }
+    const grit = this.kicks.get(GRIT)!
+    const dust = this.kicks.get(DUST)!
+    // The hands are a little ahead of the knees.
+    const fx = Math.sin(yaw)
+    const fz = Math.cos(yaw)
+    const hx = x + fx * 0.5
+    const hz = z + fz * 0.5
+    for (let k = 0; k < 8; k++) {
+      const a = cosmetic() * Math.PI * 2
+      const v = 0.8 + cosmetic() * 0.9
+      grit.add(hx, 0.08, hz, Math.sin(a) * v, 1.8 + cosmetic() * 1.4, Math.cos(a) * v)
+    }
+    dust.add(hx, 0.1, hz, (cosmetic() - 0.5) * 0.3, 0.25, (cosmetic() - 0.5) * 0.3)
+  }
+
   /** Flash and sparks run on real time: they play out through hit-stop. */
   updateEffects(delta: number): void {
     this.sparks?.update(delta)
@@ -879,6 +905,8 @@ interface PuffStyle {
   /** How fast the air slows it (per second), and how fast it rises. */
   drag: number
   rise: number
+  /** Pulls it down (world units per second, per second), for thrown bits. */
+  gravity?: number
   /** Drawn over everything, as a flash is: it must read from above. */
   onTop?: boolean
 }
@@ -887,6 +915,7 @@ const BREATH: PuffStyle = { life: 1.5, from: 0.08, to: 0.5, colour: [0.94, 0.96,
 const SPARK: PuffStyle = { life: 0.28, from: 0.24, to: 0.04, colour: [1.0, 0.86, 0.45], alpha: 1, drag: 6, rise: 0, onTop: true }
 const DUST: PuffStyle = { life: 0.8, from: 0.12, to: 0.55, colour: [0.72, 0.66, 0.58], alpha: 0.45, drag: 3, rise: 0.15 }
 const POWDER: PuffStyle = { life: 0.6, from: 0.1, to: 0.4, colour: [0.95, 0.97, 1.0], alpha: 0.55, drag: 4, rise: 0.05 }
+const GRIT: PuffStyle = { life: 0.9, from: 0.22, to: 0.15, colour: [0.78, 0.55, 0.36], alpha: 0.95, drag: 0.8, rise: 0, gravity: 9 }
 const DROPS: PuffStyle = { life: 0.3, from: 0.07, to: 0.03, colour: [0.78, 0.86, 0.94], alpha: 0.8, drag: 1, rise: -3 }
 const KNOCK: PuffStyle = { life: 0.18, from: 0.3, to: 1.3, colour: [1.0, 0.93, 0.7], alpha: 0.8, drag: 0, rise: 0, onTop: true }
 
@@ -946,6 +975,16 @@ class Puffs {
         this.vel[i * 3 + k] *= drag
       }
       p[i * 3 + 1] += this.style.rise * delta
+      if (this.style.gravity) {
+        this.vel[i * 3 + 1] -= this.style.gravity * delta
+        // Lands and stays on the floor.
+        if (p[i * 3 + 1] < 0.1) {
+          p[i * 3 + 1] = 0.1
+          this.vel[i * 3] *= 0.3
+          this.vel[i * 3 + 1] = 0
+          this.vel[i * 3 + 2] *= 0.3
+        }
+      }
     }
     this.pos.needsUpdate = true
     this.age.needsUpdate = true

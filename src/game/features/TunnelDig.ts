@@ -47,6 +47,7 @@ export class TunnelDig {
 
   stopDigging(why: string): void {
     this.game.digging = null
+    this.game.player.body.digging = false
     if (why) this.game.toast(why, 'neutral')
   }
 
@@ -63,6 +64,7 @@ export class TunnelDig {
     const tool = this.game.digTool
     if (!tool) return this.stopDigging('Nothing left to dig with.')
     p.body.pose = 'search'
+    p.body.digging = true
     const before = Math.floor(this.game.tunnel.metres)
     this.game.tunnel.metres = Math.min(TUNNEL_LENGTH, this.game.tunnel.metres + delta * tool.rate)
     const after = Math.floor(this.game.tunnel.metres)

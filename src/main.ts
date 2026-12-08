@@ -76,6 +76,14 @@ try {
     const near = i === 0 || Math.hypot((b.hitFromX ?? 0) - me.x, (b.hitFromZ ?? 0) - me.z) < 0.5
     if (near) hitStop = Math.max(hitStop, 0.045 + strength * 0.05)
   }
+  // Digging: grit flies out of the hole and the tool scrapes on every stab.
+  people.onDig = (i, b) => {
+    if (!started) return
+    game.dynamic.dig(b.x, b.z, b.yaw)
+    const me = game.player.body
+    const d = i === 0 ? 0 : Math.hypot(b.x - me.x, b.z - me.z)
+    if (d < 10) sfx.step((i === 0 ? 0.7 : 0.4) * (1 - d / 10), 'grit')
+  }
   people.onStep = (i, b, strength) => {
     if (!started || game.player.inVent) return
     const out = game.grid.zone(Math.floor(b.x / 2), Math.floor(b.z / 2))

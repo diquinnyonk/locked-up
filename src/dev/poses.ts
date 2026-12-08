@@ -49,6 +49,8 @@ const all: Spec[] = [
   { pose: 'stand', speed: 0, label: 'folded', style: { stance: 1 } },
   { pose: 'stand', speed: 0, label: 'behind', style: { stance: 2, top: HEX.guardShirt, trousers: HEX.guardTrousers, cap: true, uniform: true, hair: null } },
   { pose: 'stand', speed: 0, label: 'hips', style: { stance: 3 } },
+  { pose: 'search', speed: 0, label: 'search' },
+  { pose: 'search', speed: 0, label: 'dig', style: { digging: true } },
 ]
 const demo = q.get('demo') === 'loco' || q.get('demo') === 'getup'
 // `?demo=getup`: one person punched from the front and behind in turn,
@@ -84,6 +86,7 @@ const wide = Math.max(2.2, specs.length) * 2.6
 if (q.get('cam') === 'side') cam.position.set(0, 1.2, wide * 0.5 + 1.5)
 else cam.position.set(0, 2.6, wide * 0.42 + 1.5)
 if (only) cam.position.set(q.get('cam') === 'side' ? 0 : 2.2, 1.3, 4.2)
+if (only && q.get('cam') === 'top') cam.position.set(0, 5.5, 3.2)
 if (demo) cam.position.set(0, 6, 11)
 cam.lookAt(0, 0.6, 0)
 const freeze = q.get('t')
