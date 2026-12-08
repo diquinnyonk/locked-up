@@ -138,6 +138,7 @@ export class PromptBuilder {
     // Fixtures.
     const f = this.game.fixtures
     for (const ph of f.phones) if (near(ph.x, ph.z - 0.4, 1.6) && !this.game.clock.locked) add('E', 'Use the phone', () => this.game.actions.usePhone())
+    if (near(f.punchbag.x, f.punchbag.z, 1.6) && !p.inVent) add('F', this.game.pumped > 0 ? 'Work the punchbag (pumped)' : `Work the punchbag${this.game.bagPunches ? ` (${this.game.bagPunches % 12}/12)` : ''}`, () => this.game.actions.attack())
     if (near(f.flagpole.x, f.flagpole.z, 2.2) && !this.game.flagUp && inv.has('flag')) add('E', 'Run the signal flag up the pole', () => this.game.actions.raiseFlag())
     if (p.zone === p.cell && this.game.clock.locked && inv.has('torch') && !this.game.signalTonight) add('R', 'Flash the torch out of the window', () => this.game.actions.flashTorch())
     if (p.zone === 'yard' && t.ty >= 57 && inv.has('grapple')) add('E', 'Throw the grapple over the wall', () => this.game.actions.startClimb(t.tx))

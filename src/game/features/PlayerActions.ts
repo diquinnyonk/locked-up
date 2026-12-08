@@ -129,6 +129,20 @@ export class PlayerActions {
       const d = Math.hypot(dx, dz)
       return d < 1.7 && (dx * fx + dz * fz) / Math.max(0.01, d) > 0.2
     }
+    // At the gym's punchbag with nobody else in the way: training, not a fight.
+    const bag = this.game.fixtures.punchbag
+    const someone = this.game.guards.some((g) => g.ko <= 0 && inFront(g.x, g.z)) || this.game.prisoners.some((pr) => pr.ko <= 0 && inFront(pr.x, pr.z))
+    if (!someone && inFront(bag.x, bag.z) && Math.hypot(bag.x - b.x, bag.z - b.z) < 1.3) {
+      this.game.trainingFor = 1.6
+      b.poseTime = 0
+      b.pose = 'fight'
+      this.game.bagPunches++
+      if (this.game.bagPunches === 12) {
+        this.game.pumped = 90
+        this.game.toast('Arms burning, blood up. For a while, blows will hurt you less.', 'good')
+      } else if (this.game.bagPunches % 12 === 0) this.game.pumped = 90
+      return
+    }
     this.game.fightingFor = 2.5
     b.pose = 'fight'
     b.poseTime = 0

@@ -138,6 +138,12 @@ export class Game implements World {
   methodHint: Method | null = null
   punchTimer = 0
   fightingFor = 0
+  /** Working the punchbag: the fight stance, but nobody minds. */
+  trainingFor = 0
+  /** Punches on the bag this session, and how long the pump lasts (blows
+   *  taken hurt less while it does). */
+  bagPunches = 0
+  pumped = 0
   keyHold: { door: Door; t: number } | null = null
   climb: { t: number; tx: number } | null = null
   private outsideTimer = 0
@@ -521,6 +527,7 @@ export class Game implements World {
 
   hurtPlayer(amount: number, by: Prisoner | Guard): void {
     if (this.over || this.player.health <= 0) return
+    if (this.pumped > 0) amount *= 0.6
     this.player.health -= amount
     this.flash = Math.max(this.flash, 0.5)
     strike(this.player.body, by.body, 0.35 + amount * 0.03)
@@ -1102,6 +1109,10 @@ export class Game implements World {
     const input = this.input
     this.punchTimer -= delta
     this.fightingFor = Math.max(0, this.fightingFor - delta)
+    this.trainingFor = Math.max(0, this.trainingFor - delta)
+    this.pumped = Math.max(0, this.pumped - delta)
+    // A long break from the bag and the count starts again.
+    if (this.trainingFor <= 0 && this.punchTimer < -20) this.bagPunches = 0
     this.dodgyTimer = Math.max(0, this.dodgyTimer - delta)
     p.frothing = Math.max(0, p.frothing - delta)
     if (p.health < 100 && p.health > 0) p.health = Math.min(100, p.health + delta * 1.5)
@@ -1200,7 +1211,7 @@ export class Game implements World {
     b.y = p.inVent ? WALL_TOP : 0
     if (p.inVent) b.pose = 'crawl'
     else if (this.seated) b.pose = 'sit'
-    else if (this.fightingFor > 0) b.pose = 'fight'
+    else if (this.fightingFor > 0 || this.trainingFor > 0) b.pose = 'fight'
     else if (b.pose !== 'phone' || moving) b.pose = 'walk'
     if (p.running && moving && !p.inVent) this.emit({ x: b.x, z: b.z, radius: 5 * (p.zone === 'yard' || p.zone === 'outside' ? weatherSteps(this.weather) : 1), kind: 'clank' })
 
