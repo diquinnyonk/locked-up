@@ -192,6 +192,19 @@ export class Game implements World {
     this.lifting = 0
   }
 
+  /** Puts the dumbbells back on the rack, or steps down off the treadmill. */
+  stopGym(): void {
+    if (this.lifting != null) {
+      this.lifting = null
+      this.player.body.drill = 0
+      this.player.body.drillTime = undefined
+    }
+    if (this.jogging != null) {
+      this.jogging = null
+      this.player.body.speed = 0
+    }
+  }
+
   /** Curls done so far in this set (one every 1.3 seconds, arms taking turns). */
   get curls(): number {
     return this.lifting == null ? 0 : Math.floor(this.lifting / 1.3)
@@ -1344,11 +1357,13 @@ export class Game implements World {
     if (this.lifting != null && (mv.x || mv.z || p.inVent || this.seated || this.fightingFor > 0 || this.trainingFor > 0)) {
       this.lifting = null
       b.drill = 0
+      b.drillTime = undefined
     }
     this.strong = Math.max(0, this.strong - delta)
     if (this.lifting != null) {
       const before = this.curls
       this.lifting += delta
+      b.drillTime = this.lifting
       if (this.curls === 16 && before < 16) {
         this.strong = 120
         this.toast('Sixteen curls, arms like rope. For a couple of minutes your punches land harder.', 'good')

@@ -1408,6 +1408,13 @@ check('phone: "soon" flagged once they learn', !screenCall('see you soon bruv lo
   run(game, 0.1)
   game.input.forced = null
   check('gym: moving puts the dumbbells down', game.lifting == null && !game.player.body.drill)
+  game.liftWeights()
+  run(game, 3)
+  game.promptBuilder.buildPrompts()
+  const back = game.prompts.find((x) => x.key === 'E' && x.label.startsWith('Put the dumbbells back'))
+  back?.run()
+  run(game, 0.1)
+  check('gym: E puts the dumbbells back, the prompt counting the curls', !!back && back.label.includes('2/16') && game.lifting == null && !game.player.body.drill, back?.label)
 
   // Table tennis: someone idle in the games room is called over to play.
   const t = f.pingTable

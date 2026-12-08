@@ -1228,7 +1228,7 @@ export class Person {
     // Squats and curls standing; curls sat on a bench too.
     const working = (b.pose === 'stand' && !!b.drill && this.shownSpeed < 0.3) || (b.pose === 'sit' && b.drill === 2)
     w = this.layer('drill', working, dt, 2)
-    if (w > 0) this.exercise(w)
+    if (w > 0) this.exercise(w, b.drillTime)
     const bells = this.drill === 2 && w > 0.4
     this.extras.dumbbellR.visible = bells
     this.extras.dumbbellL.visible = bells
@@ -1607,8 +1607,8 @@ export class Person {
    * fists up to the shoulders one arm at a time, elbows tucked, the body
    * rocking a touch with the effort. Each at their own pace.
    */
-  private exercise(w: number): void {
-    const t = this.life * this.tempo + this.glance
+  private exercise(w: number, at?: number): void {
+    const t = at ?? this.life * this.tempo + this.glance
     if (this.drill === 1) {
       const ph = (t / 2.2) % 1
       // Down slowly, a pause, up faster.
@@ -1631,9 +1631,19 @@ export class Person {
       this.root.position.y -= footY() - before
     } else {
       const ph = (t / 2.6) % 1
-      const rep = (p: number) => (p < 0.5 ? Math.sin(p * Math.PI * 2) ** 2 : 0)
+      // Late in a long set the arms tire: each rep is heaved up with a sway
+      // of the back and a tip of the head, and lowered slower.
+      const strain = at != null ? Math.min(1, Math.max(0, (at - 12) / 8)) : 0
+      const rep = (p: number) => {
+        if (p >= 0.5) return 0
+        const up = 0.18 + 0.1 * strain
+        return p < up ? ease(p / up) : 1 - ease((p - up) / (0.5 - up))
+      }
       const r = rep(ph)
       const l = rep((ph + 0.5) % 1)
+      const heave = (r * (ph < 0.25 ? 1 : 0) + l * (ph >= 0.5 && ph < 0.75 ? 1 : 0)) * strain
+      this.turn('spine', AXIS_X, -0.14 * heave * w)
+      this.turn('head', AXIS_X, -0.18 * heave * w)
       for (const [side, k, out] of [['r', r, -1], ['l', l, 1]] as const) {
         this.turn(`upperarm_${side}`, AXIS_X, (-0.08 - 0.12 * k) * w)
         this.turn(`upperarm_${side}`, AXIS_Z, -out * 0.2 * w)
