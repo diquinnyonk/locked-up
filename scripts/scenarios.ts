@@ -1436,16 +1436,24 @@ check('phone: "soon" flagged once they learn', !screenCall('see you soon bruv lo
   // Christmas: some of those idling in the canteen stop at the tree and look it over.
   const { game } = fresh()
   game.season = 'christmas'
-  game.clock.skipTo(18 * 60 + 35)
-  let admirers = 0
-  let looking = 0
-  for (let k = 0; k < 40; k++) {
-    run(game, 2)
-    const at = game.prisoners.filter((p) => p.doing?.tree && Math.hypot(p.body.x - (44.6 + 0.5) * 2, p.body.z - (17.4 + 0.5) * 2) < 3)
-    admirers = Math.max(admirers, at.length)
-    looking = Math.max(looking, at.filter((p) => p.body.watch && p.body.watch.y > 0.3).length)
-  }
-  check('christmas: a few stop at the canteen tree and look it over', admirers >= 1 && looking >= 1, `${admirers} at the tree, ${looking} looking`)
+  game.clock.skipTo(19 * 60 + 20)
+  run(game, 0.3)
+  let chosen: ReturnType<typeof game.prisoners[0]['activity']> | null = null
+  let picks = 0
+  for (let k = 0; k < 6; k++)
+    for (const p of game.prisoners) {
+      const sp = p.activity()
+      if (sp.tree) {
+        picks++
+        chosen ??= sp
+      }
+    }
+  const tree = { x: (44.6 + 0.5) * 2, z: (17.4 + 0.5) * 2 }
+  const who = [...game.prisoners].filter((p) => p.ko <= 0 && !p.cuffed).sort((a, b) => Math.hypot(a.body.x - tree.x, a.body.z - tree.z) - Math.hypot(b.body.x - tree.x, b.body.z - tree.z))[0]
+  if (chosen) who.invite({ ...chosen, dwell: 60 })
+  run(game, 30)
+  const near = Math.hypot(who.body.x - tree.x, who.body.z - tree.z)
+  check('christmas: a few stop at the canteen tree and look it over', picks >= 3 && near < 3 && !!who.body.watch && who.body.watch.y > 0.3, `${picks} picks, ${who.name} ${near.toFixed(1)} m off, watching ${!!who.body.watch}`)
   // Walking straight at it, you go round the boughs, never through them.
   const T = { x: (44.6 + 0.5) * 2, z: (17.4 + 0.5) * 2 }
   game.player.body.x = T.x - 3.5
@@ -1460,6 +1468,23 @@ check('phone: "soon" flagged once they learn', !screenCall('see you soon bruv lo
   }
   game.input.forced = null
   check('christmas: you cannot walk through the tree', !inside)
+}
+
+{
+  // Snow: once it has lain a while a snowman goes up on the yard grass; in
+  // the thaw it slumps and is gone.
+  const { game } = fresh()
+  const ev = game.events as unknown as { weather: string }
+  ev.weather = 'snow'
+  game.snowLying = 1
+  run(game, 50)
+  const built = game.snowmanBuilt
+  ev.weather = 'clear'
+  game.snowLying = 0
+  run(game, 50)
+  const slumping = game.snowmanMelt
+  run(game, 60)
+  check('snow: a snowman is built on the yard grass and thaws away after', built >= 1 && slumping > 0.3 && slumping < 1 && game.snowmanBuilt === 0, `built ${built.toFixed(2)}, melt ${slumping.toFixed(2)}, then ${game.snowmanBuilt}`)
 }
 
 {

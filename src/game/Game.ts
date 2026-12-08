@@ -1134,6 +1134,15 @@ export class Game implements World {
     this.snowLying = Math.max(0, Math.min(1, this.snowLying + (w === 'snow' ? delta / 50 : -delta / 120)))
     this.wetness = Math.max(0, Math.min(1, this.wetness + (w === 'rain' ? delta / 15 : -delta / 150)))
     setGroundWeather(this.snowLying, this.wetness)
+    // Once the snow has lain a while someone builds a snowman on the yard
+    // grass; it outlasts the snow a little, slumping as it thaws.
+    if (this.snowLying > 0.6 && this.snowmanMelt > 0) this.snowmanMelt = Math.max(0, this.snowmanMelt - delta / 60)
+    else if (this.snowLying > 0.6) this.snowmanBuilt = Math.min(1, this.snowmanBuilt + delta / 45)
+    else if (this.snowLying < 0.3 && this.snowmanBuilt > 0) {
+      this.snowmanMelt += delta / 90
+      if (this.snowmanMelt >= 1) this.snowmanBuilt = this.snowmanMelt = 0
+    }
+    this.dynamic.setSnowman(this.snowmanBuilt, this.snowmanMelt)
     this.dynamic.setChristmas(this.season === 'christmas')
     // The tree and the presents round it are in the way once it is up.
     if (this.season === 'christmas' && !this.treeUp) {
@@ -1936,6 +1945,8 @@ export class Game implements World {
 
   /** How much snow is lying on open ground, and how wet it is (0..1). */
   snowLying = 0
+  snowmanBuilt = 0
+  snowmanMelt = 0
   wetness = 0
 
   /** Tells the shaders which tiles are under the sky: the yard and the

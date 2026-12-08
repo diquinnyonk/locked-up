@@ -411,8 +411,9 @@ export class Prisoner extends Agent {
           // and down, lights and all.
           spot =
             pick(() => {
-              const a = Math.PI * (0.5 + rng() * 0.5)
-              const d = 1.7 + rng() * 0.6
+              // In front of it and to the room side: the wall is close on its right.
+              const a = Math.PI * (0.72 + rng() * 0.4)
+              const d = 1.6 + rng() * 0.5
               const x = TREE.x + Math.sin(a) * d
               const z = TREE.z - Math.cos(a) * d
               return { x, z, pose: 'stand', yaw: Math.atan2(TREE.x - x, TREE.z - z), dwell: 8 + rng() * 6, tree: true }

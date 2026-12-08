@@ -26,7 +26,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { HEX, color } from '../art/palette'
 import { mergePainted, paint } from '../art/paint'
 import { toon } from '../art/toonMaterial'
-import { ball, box, cyl } from '../art/shapes'
+import { ball, box, cyl, cylX, ring } from '../art/shapes'
 import { SOLID_LAYER } from '../render/CelPipeline'
 import type { ItemId } from '../game/Items'
 import { itemGeometry } from '../art/itemModels'
@@ -1184,6 +1184,77 @@ export class Dynamic {
       const k = Math.min(1, swell * 0.8 + sparkle * 0.5)
       ;(m.material as MeshBasicMaterial).color.copy(this.glow.setHex(m.userData.hex as number).multiplyScalar(0.35 + 0.65 * k))
     })
+  }
+
+  // ---- A snowman on the yard grass, when the snow has lain long enough ----
+  private snowman: { root: Group; base: Mesh; middle: Mesh; head: Group } | null = null
+
+  /**
+   * `built` 0..1: rolled up a stage at a time (a fat base pushed bigger and
+   * bigger, a middle lifted on, then the head with its face, scarf and stick
+   * arms). `melt` 0..1: it slumps, sags lower and leans as the thaw sets in.
+   */
+  setSnowman(built: number, melt: number): void {
+    if (built <= 0) {
+      if (this.snowman) this.snowman.root.visible = false
+      return
+    }
+    if (!this.snowman) {
+      const mat = toon(0xffffff, { tinted: true, emissive: 0.1 })
+      const root = new Group()
+      root.position.set(52.5 * TILE, 0, 51.5 * TILE)
+      root.rotation.y = 0.3
+      const base = new Mesh(mergePainted([ball(0.48, { x: 0, y: 0.4, z: 0 }, 0xf4f7fa, 1, 0.86, 1)]), mat)
+      const middle = new Mesh(mergePainted([
+        ball(0.34, { x: 0, y: 1.0, z: 0 }, 0xf4f7fa, 1, 0.9, 1),
+        ...[0.92, 1.06, 1.2].map((y) => ball(0.035, { x: 0, y, z: 0.31 }, HEX.ink)),
+      ]), mat)
+      const parts = [
+        ball(0.24, { x: 0, y: 1.5, z: 0 }, 0xf4f7fa),
+        ball(0.03, { x: -0.08, y: 1.56, z: 0.21 }, HEX.ink),
+        ball(0.03, { x: 0.08, y: 1.56, z: 0.21 }, HEX.ink),
+        ...[-0.1, -0.05, 0, 0.05, 0.1].map((x) => ball(0.018, { x, y: 1.43 + x * x * 4, z: 0.215 - x * x * 2 }, HEX.ink)),
+        // A woolly hat with a bobble, and a scarf with a tail.
+        cyl(0.2, 0.23, 0.16, { x: 0, y: 1.63, z: 0 }, HEX.clothesRed, 14),
+        cyl(0.24, 0.24, 0.05, { x: 0, y: 1.62, z: 0 }, HEX.paper, 14),
+        ball(0.06, { x: 0, y: 1.83, z: 0 }, HEX.paper),
+        ring(0.25, 0.05, { x: 0, y: 1.3, z: 0 }, HEX.bookGreen),
+        box(0.1, 0.32, 0.04, { x: 0.12, y: 1.0, z: 0.26 }, HEX.bookGreen),
+      ]
+      const nose = new ConeGeometry(0.035, 0.22, 8)
+      nose.rotateX(Math.PI / 2)
+      nose.translate(0, 1.5, 0.33)
+      parts.push(paint(nose, 0xf08a3c))
+      // Stick arms, out and up a little, with twig fingers.
+      for (const side of [-1, 1]) {
+        const arm = cylX(0.022, 0.62, { x: 0, y: 0, z: 0 }, HEX.wood, 6)
+        arm.rotateZ(side * 0.45)
+        arm.translate(side * 0.58, 1.18, 0)
+        parts.push(arm)
+        const twig = cylX(0.014, 0.16, { x: 0, y: 0, z: 0 }, HEX.wood, 5)
+        twig.rotateZ(side * 1.2)
+        twig.translate(side * 0.86, 1.36, 0)
+        parts.push(twig)
+      }
+      const head = new Group()
+      head.add(new Mesh(mergePainted(parts), mat))
+      root.add(base, middle, head)
+      for (const m of [base, middle, head.children[0] as Mesh]) m.layers.enable(SOLID_LAYER)
+      this.group.add(root)
+      this.snowman = { root, base, middle, head }
+    }
+    const s = this.snowman
+    s.root.visible = true
+    // Building: the base grows as it is rolled, then the middle, then the head.
+    const roll = Math.min(1, built / 0.4)
+    s.base.scale.setScalar(0.35 + 0.65 * roll)
+    s.middle.visible = built > 0.45
+    s.head.visible = built > 0.75
+    // Thawing: shorter and fatter, sunk into its own slush, leaning over.
+    const m = Math.min(1, Math.max(0, melt))
+    s.root.scale.set(1 + 0.18 * m, 1 - 0.55 * m, 1 + 0.18 * m)
+    s.root.rotation.z = 0.25 * m * m
+    s.head.position.y = -0.1 * m
   }
 
   /** The hole under the loose tile by your bunk, open while you dig. */
