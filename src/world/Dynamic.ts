@@ -260,6 +260,7 @@ export class Dynamic {
    * back), or hides it with no rally on.
    */
   private pingBall: Mesh | null = null
+  private pingShadow: Mesh | null = null
   private pingAt = { x: 0, z: 0 }
 
   setPingTable(x: number, z: number): void {
@@ -267,15 +268,34 @@ export class Dynamic {
     this.pingBall = new Mesh(mergePainted([ball(0.035, { x: 0, y: 0, z: 0 }, HEX.paper)]), toon(0xffffff, { tinted: true }))
     this.pingBall.visible = false
     this.group.add(this.pingBall)
+    // Its shadow on the table: where the ball will land, as a player reads it.
+    const shadow = new Mesh(new CircleGeometry(0.045, 12), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }))
+    shadow.rotation.x = -Math.PI / 2
+    shadow.visible = false
+    this.group.add(shadow)
+    this.pingShadow = shadow
   }
+
+  /** Knocks of the table-tennis ball since last asked: on a bat, on the table. */
+  pings = { bat: 0, table: 0 }
+  private lastU = -1
 
   rally(phase: number | null, drift: number): void {
     const b = this.pingBall
     if (!b) return
     b.visible = phase != null
-    if (phase == null) return
+    if (this.pingShadow) this.pingShadow.visible = phase != null
+    if (phase == null) {
+      this.lastU = -1
+      return
+    }
     const out = phase < 1
     const u = out ? phase : phase - 1
+    if (this.lastU >= 0) {
+      if (u < this.lastU) this.pings.bat++
+      else if (this.lastU < 0.7 && u >= 0.7) this.pings.table++
+    }
+    this.lastU = u
     // From bat to bat: 1.75 either side of the net, a bounce at 70% of the way.
     const from = out ? -1.75 : 1.75
     const x = this.pingAt.x + from + (-from * 2) * u
@@ -289,6 +309,16 @@ export class Dynamic {
       y = top * (1 - a) + 1.0 * a + 4 * 0.1 * a * (1 - a)
     }
     b.position.set(x, y, this.pingAt.z + Math.sin(phase * Math.PI) * drift)
+    const sh = this.pingShadow
+    if (sh) {
+      // On the top over the table, on the floor past its ends; softer the higher the ball.
+      const over = Math.abs(x - this.pingAt.x) < 1.37
+      const ground = over ? top - 0.03 : 0.01
+      sh.position.set(x, ground + 0.004, b.position.z)
+      const lift = y - ground
+      sh.scale.setScalar(1 + lift * 0.8)
+      ;(sh.material as MeshBasicMaterial).opacity = Math.max(0.08, 0.4 - lift * 0.35)
+    }
   }
 
   /** The treadmill's belt: slats that run back under the runner's feet. */

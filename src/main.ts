@@ -356,9 +356,19 @@ engine.onUpdate((delta) => {
   if (!ui.paused) {
     game.update(step)
     game.dynamic.updateEffects(delta)
+    // Ball sounds fade with distance from the tables.
+    const me = game.player.body
+    const near = (t: { x: number; z: number }) => Math.max(0, 1 - Math.hypot(t.x - me.x, t.z - me.z) / 16)
     if (game.dynamic.clicks > 0) {
-      sfx.step(Math.min(0.7, 0.3 + game.dynamic.clicks * 0.1), 'tarmac')
+      sfx.tock(Math.min(0.8, 0.35 + game.dynamic.clicks * 0.12) * near(game.fixtures.poolTable), 2500, 0.05)
       game.dynamic.clicks = 0
+    }
+    const pings = game.dynamic.pings
+    if (pings.bat + pings.table > 0) {
+      const v = near(game.fixtures.pingTable)
+      if (pings.bat) sfx.tock(0.55 * v, 900, 0.06)
+      else sfx.tock(0.45 * v, 1250, 0.045)
+      pings.bat = pings.table = 0
     }
   }
 

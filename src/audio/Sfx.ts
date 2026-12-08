@@ -89,6 +89,31 @@ export class Sfx {
     }
   }
 
+  /**
+   * A small hard knock with a pitch to it: a celluloid ball on a bat or the
+   * table (low, hollow), ivory on ivory (high, glassy). Two partials, the
+   * upper one gone almost at once, and the pitch sags a touch as it rings.
+   */
+  tock(volume: number, pitch: number, ring = 0.07): void {
+    const ctx = this.ctx
+    if (!ctx || !this.master || volume < 0.02) return
+    const now = ctx.currentTime
+    const f = pitch * (0.94 + cosmetic() * 0.12)
+    for (const [mult, weight, decay] of [[1, 1, ring], [2.76, 0.45, ring * 0.35]] as const) {
+      const o = ctx.createOscillator()
+      o.type = 'sine'
+      o.frequency.setValueAtTime(f * mult, now)
+      o.frequency.exponentialRampToValueAtTime(f * mult * 0.9, now + decay)
+      const g = ctx.createGain()
+      g.gain.setValueAtTime(0.0001, now)
+      g.gain.exponentialRampToValueAtTime(volume * weight * 0.5, now + 0.002)
+      g.gain.exponentialRampToValueAtTime(0.0001, now + decay)
+      o.connect(g).connect(this.master)
+      o.start(now)
+      o.stop(now + decay + 0.02)
+    }
+  }
+
   /** Where you are and how it is going, for the ambience and the music. */
   scene(scene: Scene): void {
     this.soundscape?.update(scene)
