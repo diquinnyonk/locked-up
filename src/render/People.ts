@@ -1015,6 +1015,7 @@ export class Person {
     this.gesture(b, dt)
     this.rest(b, dt)
     if (b.pose === 'sit' && b.eating) this.eat(b)
+    this.seated(b, dt)
     if (b.pose === 'search' && !b.digging) this.rummage(b, dt)
     else this.handsOn = 0
     if (b.pose === 'phone') this.call(b, dt)
@@ -1334,6 +1335,54 @@ export class Person {
   }
 
   private kneel = 0
+  /** The sitting stance shown and how far into it they are. */
+  private seat = 0
+  private seatIn = 0
+
+  /**
+   * Sat with nothing to do, nobody sits still for long: they lean forward
+   * on their elbows, or sit back with the arms folded, changing every so often, each change eased out and in.
+   */
+  private seated(b: Body, dt: number): void {
+    const free = b.pose === 'sit' && !b.eating
+    let want = 0
+    if (free && b.poseTime > 1.5) {
+      const slot = Math.floor(b.poseTime / (11 / this.tempo) + this.glance * 0.7)
+      const r = Math.abs(Math.sin(slot * 39.17 + this.glance * 1.3) * 43758.5453) % 1
+      want = b.stance ?? (r < 0.35 ? 1 : r < 0.7 ? 2 : 0)
+    }
+    const k = dt <= 0 ? 1 : Math.min(1, dt * 1.8)
+    if (want !== this.seat) {
+      this.seatIn = Math.max(0, this.seatIn - k)
+      if (this.seatIn === 0) this.seat = want
+    } else this.seatIn = Math.min(1, this.seatIn + k)
+    if (!free || this.seat === 0 || this.seatIn <= 0) return
+    const w = ease(this.seatIn)
+    const br = Math.sin(this.mouthTime * 0.9 + this.glance) * 0.03
+    if (this.seat === 1) {
+      // Forward, forearms down on the table or the knees.
+      this.turn('spine', AXIS_X, (0.32 + br) * w)
+      this.turn('chest', AXIS_X, 0.1 * w)
+      this.turn('head', AXIS_X, -0.2 * w)
+      for (const [side, out] of [['r', -1], ['l', 1]] as const) {
+        this.turn(`upperarm_${side}`, AXIS_X, -0.95 * w)
+        this.turn(`upperarm_${side}`, AXIS_Z, -out * 0.15 * w)
+        this.turn(`lowerarm_${side}`, AXIS_X, -0.55 * w)
+        this.turn(`lowerarm_${side}`, AXIS_Y, out * -0.6 * w)
+      }
+    } else {
+      // Back in the seat, arms folded, chin up.
+      this.turn('spine', AXIS_X, (-0.16 + br) * w)
+      this.turn('head', AXIS_X, 0.08 * w)
+      for (const [side, out, over] of [['r', -1, 0.06], ['l', 1, -0.06]] as const) {
+        this.turn(`upperarm_${side}`, AXIS_X, (-0.12 + over) * w)
+        this.turn(`upperarm_${side}`, AXIS_Z, out * 0.12 * w)
+        this.turn(`lowerarm_${side}`, AXIS_X, -0.95 * w)
+        this.turn(`lowerarm_${side}`, AXIS_Y, out * -1.25 * w)
+      }
+    }
+  }
+
   private handsOn = 0
 
   /**

@@ -51,6 +51,8 @@ const all: Spec[] = [
   { pose: 'stand', speed: 0, label: 'hips', style: { stance: 3 } },
   { pose: 'search', speed: 0, label: 'search' },
   { pose: 'phone', speed: 0, label: 'phone' },
+  { pose: 'sit', speed: 0, label: 'sitlean', seat: true, style: { stance: 1 } },
+  { pose: 'sit', speed: 0, label: 'sitback', seat: true, style: { stance: 2 } },
   { pose: 'search', speed: 0, label: 'dig', style: { digging: true } },
 ]
 const demo = q.get('demo') === 'loco' || q.get('demo') === 'getup'
