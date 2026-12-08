@@ -43,7 +43,10 @@ const all: Spec[] = [
   { pose: 'walk', speed: 2.0, label: 'officer', style: { top: HEX.guardShirt, trousers: HEX.guardTrousers, cap: true, uniform: true, tache: true, hair: null } },
   { pose: 'stand', speed: 0, label: 'chaplain', style: { top: HEX.ink, trousers: HEX.ink, hair: HEX.hairGrey, clergy: true } },
   { pose: 'stand', speed: 0, label: 'visitor', style: { top: HEX.dress, skirt: HEX.dress, hair: HEX.hairBlonde, longHair: true } },
-  { pose: 'sleep', speed: 0, label: 'sleep' },
+  { pose: 'sleep', speed: 0, label: 'sleep', style: { stance: 0 } },
+  { pose: 'sleep', speed: 0, label: 'sleep1', style: { stance: 1 } },
+  { pose: 'sleep', speed: 0, label: 'sleep2', style: { stance: 2 } },
+  { pose: 'sleep', speed: 0, label: 'sleep3', style: { stance: 3 } },
   { pose: 'talk', speed: 0, label: 'talk', style: { talking: true } },
   { pose: 'sit', speed: 0, label: 'eat', seat: true, style: { eating: true } },
   { pose: 'stand', speed: 0, label: 'folded', style: { stance: 1 } },
@@ -98,6 +101,13 @@ if (only) cam.position.set(q.get('cam') === 'side' ? 0 : 2.2, 1.3, 4.2)
 if (only && q.get('cam') === 'top') cam.position.set(0, 5.5, 3.2)
 if (demo) cam.position.set(0, 6, 11)
 cam.lookAt(0, 0.6, 0)
+// `?eye=x,y,z&at=x,y,z`: any camera, for poses the presets show badly.
+if (q.get('eye')) {
+  const [ex, ey, ez] = q.get('eye')!.split(',').map(Number)
+  const [ax, ay, az] = (q.get('at') ?? '0,0.6,0').split(',').map(Number)
+  cam.position.set(ex, ey, ez)
+  cam.lookAt(ax, ay, az)
+}
 const freeze = q.get('t')
 let t = 0
 /** The bench's script: where each tester is and how fast, at time t. */

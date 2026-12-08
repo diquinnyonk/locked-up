@@ -1084,7 +1084,7 @@ export class Person {
     this.mixer.update(dt)
     this.owed = 0
     if (b.pose === 'crawl') this.crawl(b)
-    else if (b.pose === 'sleep') this.sleep(b)
+    else if (b.pose === 'sleep') this.sleep(b, dt)
     else this.gaze(b, dt)
     this.gesture(b, dt)
     this.rest(b, dt)
@@ -1771,17 +1771,52 @@ export class Person {
    * different), the chest rising and the head rolling with them, and now
    * and then a stir, a shrug of the shoulders and a turn of the head.
    */
-  private sleep(b: Body): void {
+  /** The sleeping posture shown and how far into it (see `sleep`). */
+  private nap = 0
+  private napIn = 0
+
+  private sleep(b: Body, dt: number): void {
     const t = b.poseTime * this.tempo * 0.95 + this.glance
     const breath = Math.sin(t * 1.55) * (0.8 + 0.2 * Math.sin(t * 0.31))
     // A stir: a short, eased bump every half minute or so.
     const cycle = (t * 0.035) % 1
     const stir = cycle < 0.06 ? Math.sin((cycle / 0.06) * Math.PI) : 0
+    // Nobody sleeps in one position all night: at each stir they may settle
+    // differently: an arm across, sprawled out, a hand up by the face.
+    const turnNo = Math.floor(t * 0.035 + 0.97)
+    const r = Math.abs(Math.sin(turnNo * 51.31 + this.glance * 2.1) * 43758.5453) % 1
+    const want = b.stance ?? (r < 0.25 ? 0 : r < 0.5 ? 1 : r < 0.75 ? 2 : 3)
+    const k = dt <= 0 ? 1 : Math.min(1, dt * 0.9)
+    if (want !== this.nap) {
+      this.napIn = Math.max(0, this.napIn - k)
+      if (this.napIn === 0) this.nap = want
+    } else this.napIn = Math.min(1, this.napIn + k)
     this.turn('chest', AXIS_X, -breath * 0.035 - stir * 0.08)
     this.turn('head', AXIS_X, breath * 0.03)
     this.turn('head', AXIS_Z, stir * 0.25 * Math.sign(Math.sin(this.glance)))
     this.turn('upperarm_l', AXIS_X, breath * 0.03)
     this.turn('upperarm_r', AXIS_X, breath * 0.03)
+    const w = ease(this.napIn)
+    if (this.nap === 0 || w <= 0) return
+    // Curled on one side by default, the top arm and leg are what show.
+    if (this.nap === 1) {
+      // The top arm brought across in front, elbow out.
+      this.turn('upperarm_r', AXIS_Y, -1.0 * w)
+      this.turn('lowerarm_r', AXIS_Y, -0.4 * w)
+    } else if (this.nap === 2) {
+      // Sprawled: the top arm laid back along the side, the top leg
+      // stretched out behind.
+      this.turn('upperarm_r', AXIS_X, -1.0 * w)
+      this.turn('lowerarm_r', AXIS_X, -0.4 * w)
+      this.turn('upperleg_r', AXIS_Y, -0.7 * w)
+      this.turn('lowerleg_r', AXIS_Y, 0.3 * w)
+    } else {
+      // The top hand tucked up under the cheek, knees drawn in.
+      this.turn('upperarm_r', AXIS_Y, 1.0 * w)
+      this.turn('upperleg_r', AXIS_Y, 0.35 * w)
+      this.turn('upperleg_l', AXIS_Y, 0.25 * w)
+      this.turn('head', AXIS_X, 0.12 * w)
+    }
   }
 
   /** Hands and knees: there is no crawl in the pack, so it is posed onto
