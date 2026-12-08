@@ -1363,6 +1363,56 @@ check('phone: "soon" flagged once they learn', !screenCall('see you soon bruv lo
   check('officers: a chase is called in on the radio and heard nearby', chased && calling && (heard || near.length === 0) && !game.guards.some((o) => o.body.radio), `${hard.name} chasing ${chased} calling ${calling}, ${near.length} near, heard ${heard}`)
 }
 
+// ---- The gym and the games room ----
+{
+  const { game } = fresh()
+  game.clock.skipTo(18 * 60 + 40)
+  run(game, 0.3)
+  const at = (x: number, z: number) => {
+    game.player.body.x = x
+    game.player.body.z = z
+    game.player.zone = game.grid.zoneAtWorld(x, z)
+  }
+  const f = game.fixtures
+  // Clear the kit of anyone else, so nothing stands in the way.
+  for (const pr of game.prisoners) if (Math.hypot(pr.body.x - f.punchbag.x, pr.body.z - f.punchbag.z) < 6) pr.body.x += 40
+  at(f.punchbag.x, f.punchbag.z + 1)
+  game.player.body.yaw = Math.PI
+  run(game, 0.1)
+  for (let i = 0; i < 12; i++) {
+    game.player.body.yaw = Math.PI
+    game.punchTimer = 0
+    game.actions.attack()
+    run(game, 0.3)
+  }
+  check('gym: twelve on the punchbag leave you pumped, and nobody calls it a fight', game.pumped > 0 && game.fightingFor <= 0 && game.player.illegal === 0, `pumped ${game.pumped.toFixed(1)} illegal ${game.player.illegal}`)
+
+  run(game, 2)
+  at(f.treadmill.x + 1, f.treadmill.z)
+  game.runTreadmill()
+  run(game, 21)
+  check('gym: twenty seconds on the treadmill give fresh legs', game.jogging != null && game.freshLegs > 0 && game.player.body.y > 0.1, `jogging ${game.jogging} fresh ${game.freshLegs}`)
+  game.input.forced = { x: 1, z: 0 }
+  run(game, 0.1)
+  game.input.forced = null
+  check('gym: moving steps you off the treadmill', game.jogging == null && game.player.body.y === 0)
+
+  // Table tennis: someone idle in the games room is called over to play.
+  const t = f.pingTable
+  for (const pr of game.prisoners) if (Math.hypot(pr.body.x - t.x, pr.body.z - t.z) < 6) pr.body.x += 40
+  const idler = game.prisoners.find((pr) => pr.ko <= 0 && game.grid.zoneAtWorld(pr.body.x, pr.body.z) !== 'games')!
+  idler.body.x = t.x + 3
+  idler.body.z = t.z - 3
+  idler.stop()
+  at(t.x - 2.6, t.z)
+  const partner = game.pingPartner(-1)
+  game.playPing(-1)
+  const arrived = run(game, 15, () => !!partner && partner.body.bat === true && Math.hypot(partner.body.x - (t.x + 2.05), partner.body.z - t.z) < 0.6)
+  // Never swing: the points go the other way.
+  run(game, 6)
+  check('games: a bat calls someone over, and a ball you do not return is their point', !!partner && arrived && (game.pingScore?.them ?? 0) > 0, `partner ${partner?.name} arrived ${arrived} score ${JSON.stringify(game.pingScore)}`)
+}
+
 // ---- The Governor ----
 {
   const { game, log } = fresh()
