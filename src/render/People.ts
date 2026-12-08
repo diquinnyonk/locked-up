@@ -1238,6 +1238,8 @@ export class Person {
     w = this.layer('bat', b.pose === 'stand' && !!b.bat && this.shownSpeed < 0.3, dt, 2.5)
     this.extras.bat.visible = !!b.bat && (b.pose === 'stand' || b.pose === 'walk') && !b.shiv
     if (w > 0) this.tableTennis(w, b.rally)
+    w = this.layer('throw', b.throwT != null && (b.pose === 'stand' || b.pose === 'talk'), dt, 8)
+    if (w > 0) this.throwing(w, b.throwT ?? 1.45)
     w = this.layer('radio', !!b.radio && b.pose !== 'down' && b.pose !== 'sleep' && b.pose !== 'crawl', dt, 6)
     if (w > 0) this.keyRadio(w)
     w = this.layer('phone', b.pose === 'phone', dt, 2.5)
@@ -1653,6 +1655,49 @@ export class Person {
       this.turn('spine', AXIS_X, -0.05 * (r + l) * w)
       this.turn('head', AXIS_X, -0.06 * (r + l) * w)
     }
+  }
+
+  /**
+   * A snowball: stoop and scoop a handful, straighten and pack it between
+   * both hands, wind the throwing arm back with the other pointing at the
+   * mark and the shoulders turned away, then whip it through (released at
+   * 0.95 s, see Snowballs) and follow through, weight going forward.
+   */
+  private throwing(w: number, t: number): void {
+    const k = (a: number, b: number) => ease(clamp((t - a) / (b - a), 0, 1))
+    const stoop = k(0, 0.3) * (1 - k(0.38, 0.62))
+    const pack = k(0.38, 0.55) * (1 - k(0.7, 0.8))
+    const wind = k(0.66, 0.92) * (1 - k(0.94, 1.04))
+    const whip = k(0.94, 1.04) * (1 - k(1.12, 1.45))
+    // Down for the snow: bent at the hips and knees, the right hand to the ground.
+    const footY = () => Math.min(this.boneWorld('foot_l').y, this.boneWorld('foot_r').y)
+    const before = stoop > 0.01 ? footY() : 0
+    this.turn('spine', AXIS_X, (1.0 * stoop + 0.28 * whip - 0.06 * wind) * w)
+    this.turn('head', AXIS_X, (-0.45 * stoop - 0.15 * whip) * w)
+    this.turn('upperleg_l', AXIS_X, -0.75 * stoop * w)
+    this.turn('upperleg_r', AXIS_X, -0.75 * stoop * w)
+    this.turn('lowerleg_l', AXIS_X, 1.1 * stoop * w)
+    this.turn('lowerleg_r', AXIS_X, 1.1 * stoop * w)
+    this.turn('foot_l', AXIS_X, -0.3 * stoop * w)
+    this.turn('foot_r', AXIS_X, -0.3 * stoop * w)
+    this.turn('upperarm_r', AXIS_X, -0.95 * stoop * w)
+    this.turn('upperarm_l', AXIS_X, -0.4 * stoop * w)
+    // Knees bent: down onto the feet, not through the floor.
+    if (stoop > 0.01) this.root.position.y -= footY() - before
+    // Packing it: both hands together before the chest.
+    for (const [side, out] of [['r', -1], ['l', 1]] as const) {
+      this.turn(`upperarm_${side}`, AXIS_X, -0.45 * pack * w)
+      this.turn(`upperarm_${side}`, AXIS_Z, -out * 0.25 * pack * w)
+      this.turn(`lowerarm_${side}`, AXIS_X, -1.35 * pack * w)
+    }
+    // Wound up: elbow high beside the head, the hand back behind it; the
+    // left arm out at the target; shoulders turned away.
+    this.turn('chest', AXIS_Y, (0.5 * wind - 0.45 * whip) * w)
+    this.turn('upperarm_r', AXIS_X, (-2.3 * wind - 1.15 * whip) * w)
+    this.turn('upperarm_r', AXIS_Z, 0.35 * wind * w)
+    this.turn('lowerarm_r', AXIS_X, (-1.7 * wind - 0.2 * whip) * w)
+    this.turn('upperarm_l', AXIS_X, (-1.35 * wind - 0.4 * whip) * w)
+    this.turn('upperarm_l', AXIS_Z, 0.2 * whip * w)
   }
 
   /**

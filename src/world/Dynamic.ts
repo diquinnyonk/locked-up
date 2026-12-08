@@ -1186,6 +1186,43 @@ export class Dynamic {
     })
   }
 
+  // ---- Snowballs in the air, and where they burst ----
+  private snowballMesh: InstancedMesh | null = null
+  private readonly snowM = new Matrix4()
+
+  /** Draws the snowballs in flight (up to sixteen). */
+  drawSnowballs(list: readonly { x: number; y: number; z: number }[]): void {
+    if (!list.length && !this.snowballMesh) return
+    if (!this.snowballMesh) {
+      this.snowballMesh = new InstancedMesh(new SphereGeometry(0.12, 12, 9), toon(0xf4f7fa, { emissive: 0.2 }), 16)
+      this.snowballMesh.frustumCulled = false
+      // Inked, or white on white snow is lost.
+      this.snowballMesh.layers.enable(SOLID_LAYER)
+      this.group.add(this.snowballMesh)
+    }
+    const n = Math.min(16, list.length)
+    for (let i = 0; i < n; i++) this.snowballMesh.setMatrixAt(i, this.snowM.makeTranslation(list[i].x, list[i].y, list[i].z))
+    this.snowballMesh.count = n
+    this.snowballMesh.instanceMatrix.needsUpdate = true
+  }
+
+  /** A snowball bursts: a puff of powder thrown out all round, more for a
+   *  square hit. */
+  splat(x: number, y: number, z: number, strength: number): void {
+    let pool = this.kicks.get(POWDER)
+    if (!pool) {
+      pool = new Puffs(90, POWDER)
+      this.kicks.set(POWDER, pool)
+      this.group.add(pool.points)
+    }
+    const n = Math.round(5 + strength * 5)
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2 + cosmetic()
+      const v = (0.8 + cosmetic() * 1.2) * strength
+      pool.add(x, y, z, Math.sin(a) * v, 0.4 + cosmetic() * 0.8, Math.cos(a) * v)
+    }
+  }
+
   // ---- A snowman on the yard grass, when the snow has lain long enough ----
   private snowman: { root: Group; base: Mesh; middle: Mesh; head: Group } | null = null
 

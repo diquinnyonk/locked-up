@@ -39,6 +39,7 @@ import { SafeHeist } from './features/SafeHeist'
 import { Toilets } from './features/Toilets'
 import { Trespass } from './features/Trespass'
 import { Talk } from './features/Talk'
+import { Snowballs } from './features/Snowballs'
 import { PlayerActions } from './features/PlayerActions'
 import { Disorder } from './features/Disorder'
 import { Mail } from './features/Mail'
@@ -299,6 +300,7 @@ export class Game implements World {
   readonly routes = new Routes(this)
   /** The ball in the yard. */
   readonly basketball = new Basketball(this)
+  readonly snowballs = new Snowballs(this)
   /** The secret mission on this sentence, if any: about one sentence in ten. */
   secret: Secret | null = null
   /** The Governor's play, when that is the secret. */
@@ -1143,6 +1145,7 @@ export class Game implements World {
       if (this.snowmanMelt >= 1) this.snowmanBuilt = this.snowmanMelt = 0
     }
     this.dynamic.setSnowman(this.snowmanBuilt, this.snowmanMelt)
+    this.snowballs.update(delta)
     this.dynamic.setChristmas(this.season === 'christmas')
     // The tree and the presents round it are in the way once it is up.
     if (this.season === 'christmas' && !this.treeUp) {

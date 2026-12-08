@@ -1488,6 +1488,42 @@ check('phone: "soon" flagged once they learn', !screenCall('see you soon bruv lo
 }
 
 {
+  // Snow on the ground in the yard: snowball fights break out.
+  const { game } = fresh()
+  ;(game.events as unknown as { weather: string }).weather = 'snow'
+  game.snowLying = 1
+  game.clock.skipTo(13 * 60)
+  let thrownBy = 0
+  for (let i = 0; i < 400; i++) {
+    run(game, 0.2)
+    thrownBy = Math.max(thrownBy, game.prisoners.filter((p) => p.body.throwT != null).length)
+  }
+  const sb = game.snowballs
+  check('snow: snowball fights break out in the yard, each with a wind-up', sb.thrown >= 3 && thrownBy >= 1, `${sb.thrown} thrown, up to ${thrownBy} winding up at once`)
+  // One thrown square at someone stood still: it lands, and they flinch.
+  game.clock.skipTo(13 * 60 + 30)
+  run(game, 0.5)
+  const [a, c] = game.prisoners.slice(0, 2)
+  const y = game.fixtures.flagpole
+  for (const [q, dx] of [[a, -2], [c, 2]] as const) {
+    const sp = { x: y.x + 6 + dx, z: y.z - 6, pose: 'stand' as const, yaw: 0, dwell: 60 }
+    q.invite(sp)
+    q.body.x = sp.x
+    q.body.z = sp.z
+    q.body.pose = 'stand'
+    q.body.speed = 0
+  }
+  const before = sb.hits
+  sb.throwAt(a, c, true)
+  let flinched = false
+  for (let i = 0; i < 25; i++) {
+    run(game, 0.1)
+    flinched ||= (c.body.hit ?? 0) > 0
+  }
+  check('snow: a snowball thrown square lands on them and they flinch', sb.hits > before && flinched, `hits ${before} to ${sb.hits}, flinched ${flinched}`)
+}
+
+{
   // Knots in the yard: nobody is put standing inside someone else.
   const { game } = fresh()
   game.clock.skipTo(13 * 60 + 5)

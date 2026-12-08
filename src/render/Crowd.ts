@@ -97,6 +97,8 @@ export interface Body {
   climbing?: boolean
   /** Working out: 1 squats, 2 curls (0 or unset: not). */
   drill?: number
+  /** Seconds into throwing a snowball (see Snowballs), unset when not. */
+  throwT?: number
   /** Seconds into the player's own set, so the curls they see match the count. */
   drillTime?: number
   /** At the table-tennis table, bat in hand. */

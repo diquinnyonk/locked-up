@@ -67,6 +67,7 @@ const all: Spec[] = [
   { pose: 'sit', speed: 0, label: 'sitlean', seat: true, style: { stance: 1 } },
   { pose: 'sit', speed: 0, label: 'sitback', seat: true, style: { stance: 2 } },
   { pose: 'search', speed: 0, label: 'dig', style: { digging: true } },
+  { pose: 'stand', speed: 0, label: 'throw', style: { throwT: 0 } },
 ]
 const demo = q.get('demo') === 'loco' || q.get('demo') === 'getup'
 // `?demo=getup`: one person punched from the front and behind in turn,
@@ -187,10 +188,12 @@ function tick(delta: number): void {
       b.stride = Number(freeze) * 3.2 * b.speed
       // A table-tennis player is in a rally: a stroke every 1.7 s.
       if (b.bat) b.rally = 1.7 - (Number(freeze) % 1.7)
+      if (b.throwT != null) b.throwT = Number(freeze) % 1.45
     }
     crowd.update(bodies, 0)
   } else {
     for (const b of bodies) if (b.bat) b.rally = 1.7 - (t % 1.7)
+    for (const b of bodies) if (b.throwT != null) b.throwT = (t % 2.2) < 1.45 ? t % 2.2 : 1.45
     crowd.update(bodies, delta)
   }
   for (const b of bodies) if (b.speed) b.x += 0
