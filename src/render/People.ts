@@ -558,7 +558,8 @@ const LIE_UP = 0.09
 
 /** The soft bloom round a lit torch lens, shared by every torch; its
  *  opacity follows the dark (see People.setNight). */
-const GLOW = (() => {
+const GLOW = new SpriteMaterial({ blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })
+if (typeof document !== 'undefined') {
   const c = document.createElement('canvas')
   c.width = c.height = 64
   const g = c.getContext('2d')!
@@ -569,8 +570,8 @@ const GLOW = (() => {
   r.addColorStop(1, 'rgba(255,200,110,0)')
   g.fillStyle = r
   g.fillRect(0, 0, 64, 64)
-  return new SpriteMaterial({ map: new CanvasTexture(c), blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })
-})()
+  GLOW.map = new CanvasTexture(c)
+}
 
 export class Person {
   readonly root = new Object3D()
