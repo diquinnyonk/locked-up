@@ -157,6 +157,23 @@ export class Game implements World {
   /** Punches on the bag this session, and how long the pump lasts (blows
    *  taken hurt less while it does). */
   bagPunches = 0
+  /** Seconds on the treadmill (null: not on it), and how long the legs
+   *  stay fresh after a good run (sprinting is quicker while they do). */
+  jogging: number | null = null
+  freshLegs = 0
+  private jogSpeed = 0
+
+  /** Steps up onto the treadmill and starts it. */
+  runTreadmill(): void {
+    const b = this.player.body
+    const t = this.fixtures.treadmill
+    b.x = t.x
+    b.z = t.z + 0.2
+    b.yaw = Math.PI
+    this.jogging = 0
+    this.jogSpeed = 0
+  }
+
   /** Balls you have potted at the pool table. */
   potted = 0
   pumped = 0
@@ -943,7 +960,7 @@ export class Game implements World {
     // speed in metres a second is near enough the stride's).
     this.tableTennis(delta)
     this.spectate()
-    const runner = this.prisoners.find((p) => p.treadmill > 0 && p.body.pose === 'walk')
+    const runner = this.jogging != null ? this.player : this.prisoners.find((p) => p.treadmill > 0 && p.body.pose === 'walk')
     this.dynamic.setTreadmillSpeed(runner ? runner.body.speed * 0.8 : 0)
     this.dynamic.update(delta, {
       flag: this.flagUp,
@@ -1177,7 +1194,10 @@ export class Game implements World {
     const mv = this.seated ? { x: 0, z: 0 } : input.move
     p.running = input.running && !p.sneaking
     p.body.sneak = p.sneaking && !p.inVent
-    const speed = p.inVent ? CRAWL_SPEED * (input.running ? 1.4 : p.sneaking ? 0.6 : 1) : p.running ? RUN_SPEED : p.sneaking ? SNEAK_SPEED : PLAYER_SPEED
+    const speed = p.inVent ? CRAWL_SPEED * (input.running ? 1.4 : p.sneaking ? 0.6 : 1) : p.running ? RUN_SPEED * (this.freshLegs > 0 ? 1.15 : 1) : p.sneaking ? SNEAK_SPEED : PLAYER_SPEED
+    this.freshLegs = Math.max(0, this.freshLegs - delta)
+    // Off the treadmill as soon as you move (or anything else takes over).
+    if (this.jogging != null && (mv.x || mv.z || p.inVent || this.seated || this.fightingFor > 0 || this.trainingFor > 0)) this.jogging = null
     const dx = mv.x * speed * delta
     const dz = mv.z * speed * delta
     let face = { x: mv.x, z: mv.z }
@@ -1231,6 +1251,17 @@ export class Game implements World {
       b.yaw += d * Math.min(1, delta * 12)
     }
     b.y = p.inVent ? WALL_TOP : 0
+    if (this.jogging != null) {
+      // On the belt: the legs keep a steady jog while you go nowhere.
+      this.jogging += delta
+      b.y = 0.2
+      this.jogSpeed += (3.0 - this.jogSpeed) * Math.min(1, delta * 2)
+      b.speed = this.jogSpeed
+      if (this.jogging >= 20 && this.jogging - delta < 20) {
+        this.freshLegs = 120
+        this.toast('Lungs open, legs loose. For a couple of minutes you will sprint faster.', 'good')
+      } else if (this.jogging >= 20) this.freshLegs = Math.max(this.freshLegs, 120)
+    }
     // While lining up a pool shot, a faint guide to where the white will strike.
     this.dynamic.aimGuide(b.cueTime != null && b.cueTime < 3.6 && this.fightingFor <= 0 ? b.yaw : null)
     if (p.inVent) b.pose = 'crawl'
