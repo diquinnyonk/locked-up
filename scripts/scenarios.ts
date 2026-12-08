@@ -1433,6 +1433,22 @@ check('phone: "soon" flagged once they learn', !screenCall('see you soon bruv lo
 }
 
 {
+  // Christmas: some of those idling in the canteen stop at the tree and look it over.
+  const { game } = fresh()
+  game.season = 'christmas'
+  game.clock.skipTo(18 * 60 + 35)
+  let admirers = 0
+  let looking = 0
+  for (let k = 0; k < 8; k++) {
+    run(game, 15)
+    const at = game.prisoners.filter((p) => p.doing?.tree && Math.hypot(p.body.x - (44.6 + 0.5) * 2, p.body.z - (17.4 + 0.5) * 2) < 3)
+    admirers = Math.max(admirers, at.length)
+    looking = Math.max(looking, at.filter((p) => p.body.watch && p.body.watch.y > 0.3).length)
+  }
+  check('christmas: a few stop at the canteen tree and look it over', admirers >= 1 && looking >= 1, `${admirers} at the tree, ${looking} looking`)
+}
+
+{
   // Knots in the yard: nobody is put standing inside someone else.
   const { game } = fresh()
   game.clock.skipTo(13 * 60 + 5)

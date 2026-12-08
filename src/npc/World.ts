@@ -96,6 +96,8 @@ export interface World {
   /** What kind of day it is (see game/Events.ts). */
   readonly todayEvent: DayEvent
   readonly weather: Weather
+  /** December brings the tree to the canteen. */
+  readonly season: 'none' | 'christmas'
   alarm: { active: boolean; timer: number; x: number; z: number }
   /** Cells the night officer still has to try. */
   lockChecks: Door[]

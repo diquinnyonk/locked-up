@@ -8,6 +8,7 @@ import { GANGS, type GangId } from './Gangs'
 import { type Node, type Status, bt, traced } from './BehaviourTree'
 import type { Guard } from './Guard'
 import type { World } from './World'
+import { TREE } from '../world/Dynamic'
 
 /**
  * A prisoner. Twenty to a wing, two to a cell.
@@ -54,6 +55,8 @@ export interface ActivitySpot {
   eat?: boolean
   /** A workout in the gym: 1 squats, 2 curls. */
   drill?: number
+  /** Stood admiring the canteen Christmas tree. */
+  tree?: boolean
   /** On the treadmill: the pace to jog at, and the belt's height. */
   jog?: number
   /** Playing pool, cue in hand. */
@@ -403,6 +406,17 @@ export class Prisoner extends Agent {
               const sh = f.showerHeads[Math.floor(rng() * f.showerHeads.length)]
               return { x: sh.x, z: sh.z, pose: 'stand', dwell: 10 }
             }, 0.6) ?? anyTile('hub', 'stand', 10)
+        } else if (r < 0.88 && w.season === 'christmas' && rng() < 0.35) {
+          // Christmas: a stand in front of the canteen tree, looking it up
+          // and down, lights and all.
+          spot =
+            pick(() => {
+              const a = Math.PI * (0.5 + rng() * 0.5)
+              const d = 1.7 + rng() * 0.6
+              const x = TREE.x + Math.sin(a) * d
+              const z = TREE.z - Math.cos(a) * d
+              return { x, z, pose: 'stand', yaw: Math.atan2(TREE.x - x, TREE.z - z), dwell: 8 + rng() * 6, tree: true }
+            }, 0.8) ?? anyTile('hub', 'stand', 10)
         } else if (r < 0.88) spot = pick(() => anyTile('hub', 'stand', 10), 0.9) ?? anyTile('hub', 'stand', 10)
         else spot = cellSpot()
         break

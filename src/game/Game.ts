@@ -8,7 +8,7 @@ import { Prisoner, STOCK } from '../npc/Prisoner'
 import { GANGS, GANG_IDS, type GangId, gangOfWing } from '../npc/Gangs'
 import type { Lure, Noise, PlayerView, Riot, SickCall, World } from '../npc/World'
 import { buildPrison, type Fixtures } from '../world/Build'
-import { CONE_FRONT_RAYS, CONE_RAYS, Dynamic } from '../world/Dynamic'
+import { CONE_FRONT_RAYS, CONE_RAYS, Dynamic, TREE } from '../world/Dynamic'
 import { BLOCKS, type Door, type Grate, Grid, MAP_H, MAP_W, PLAYER_CELL, TILE, Tile, blockOfZone, tileCentre, wingPost, worldToTile } from '../world/Grid'
 import { setGroundWeather, setOpenGround } from '../art/toonMaterial'
 import { Collision, type Separable } from '../world/Collision'
@@ -510,9 +510,11 @@ export class Game implements World {
 
   /**
    * Anyone standing or sat still near the pool or table-tennis table, the
-   * players included, follows the ball in play with their eyes.
+   * players included, follows the ball in play with their eyes; anyone
+   * stood by the Christmas tree looks it up and down.
    */
   private spectate(): void {
+    const look = this.clock.minutes * 0.6
     const me = this.player.body
     if (this.pinging != null && this.dynamic.pingWatch((me.watch ??= { x: 0, y: 0, z: 0 }))) {
       // You keep your eye on the ball.
@@ -530,6 +532,11 @@ export class Game implements World {
         if (rally && Math.abs(b.x - pt.x) < 4.5 && Math.abs(b.z - pt.z) < 3.5) src = ping
         else if (cloth && (b.cue || p.body.watch) && Math.abs(b.x - qt.x) < 4.5 && Math.abs(b.z - qt.z) < 3.5) src = pool
         else if (cloth && Math.abs(b.x - qt.x) < 3.4 && Math.abs(b.z - qt.z) < 2.6) src = pool
+        else if (p.doing?.tree && Math.hypot(b.x - TREE.x, b.z - TREE.z) < 3) {
+          // Slowly from the presents to the star and back, and along the boughs.
+          const t = look + p.index * 1.7
+          src = { x: TREE.x + Math.sin(t * 1.3) * 0.5, y: 1.5 + Math.sin(t) * 1.1, z: TREE.z }
+        }
       }
       if (!src) b.watch = undefined
       else {

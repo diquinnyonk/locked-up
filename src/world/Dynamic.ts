@@ -82,6 +82,9 @@ const ROLL = new Vector3()
 /** The pockets, as fractions of the cloth's half length and width. */
 const POCKETS: [number, number][] = [[-1, -1], [0, -1], [1, -1], [-1, 1], [0, 1], [1, 1]]
 
+/** Where the canteen Christmas tree stands. */
+export const TREE = { x: (44.6 + 0.5) * TILE, z: (17.4 + 0.5) * TILE }
+
 export class Dynamic {
   readonly group = new Group()
   private readonly doors: DoorVisual[] = []
@@ -1044,8 +1047,8 @@ export class Dynamic {
 
   setChristmas(on: boolean): void {
     if (on && !this.christmas) {
-      const tx = (44.6 + 0.5) * TILE
-      const tz = (17.4 + 0.5) * TILE
+      const tx = TREE.x
+      const tz = TREE.z
       // Stood in a red tub, layered boughs in two greens, each tier a touch
       // turned from the last so the edges read as branches.
       const parts = [
