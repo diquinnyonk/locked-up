@@ -1135,6 +1135,11 @@ export class Game implements World {
     this.wetness = Math.max(0, Math.min(1, this.wetness + (w === 'rain' ? delta / 15 : -delta / 150)))
     setGroundWeather(this.snowLying, this.wetness)
     this.dynamic.setChristmas(this.season === 'christmas')
+    // The tree and the presents round it are in the way once it is up.
+    if (this.season === 'christmas' && !this.treeUp) {
+      this.treeUp = true
+      this.grid.addProp(TREE.x - 0.05, TREE.z + 0.1, 2.0, 1.9, false)
+    }
     this.dynamic.updateWeather(this.weather, pb.x, pb.z, delta, (x, z) => {
       const zone = this.grid.zone(Math.floor(x / TILE), Math.floor(z / TILE))
       return zone === 'yard' || zone === 'outside'
@@ -1951,6 +1956,7 @@ export class Game implements World {
 
   /** December: snow, a tree in the canteen, the panto on Saturdays. Set by the page. */
   season: 'none' | 'christmas' = 'none'
+  private treeUp = false
 
   /** The daily challenge, when that is what this is. */
   daily: DailyGoal | null = null

@@ -1446,6 +1446,20 @@ check('phone: "soon" flagged once they learn', !screenCall('see you soon bruv lo
     looking = Math.max(looking, at.filter((p) => p.body.watch && p.body.watch.y > 0.3).length)
   }
   check('christmas: a few stop at the canteen tree and look it over', admirers >= 1 && looking >= 1, `${admirers} at the tree, ${looking} looking`)
+  // Walking straight at it, you go round the boughs, never through them.
+  const T = { x: (44.6 + 0.5) * 2, z: (17.4 + 0.5) * 2 }
+  game.player.body.x = T.x - 3.5
+  game.player.body.z = T.z + 0.3
+  game.input.forced = { x: 1, z: 0 }
+  let inside = false
+  for (let i = 0; i < 30; i++) {
+    run(game, 0.1)
+    const dx = game.player.body.x - (T.x - 0.05)
+    const dz = game.player.body.z - (T.z + 0.1)
+    if (Math.abs(dx) < 0.95 && Math.abs(dz) < 0.9) inside = true
+  }
+  game.input.forced = null
+  check('christmas: you cannot walk through the tree', !inside)
 }
 
 {
