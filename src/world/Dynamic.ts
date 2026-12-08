@@ -433,9 +433,58 @@ export class Dynamic {
   pings = { bat: 0, table: 0 }
   private lastU = -1
 
-  rally(phase: number | null, drift: number): void {
+  /** A missed ball, carrying on past the end and down onto the floor. */
+  private dead: { vx: number; vy: number; vz: number } | null = null
+
+  /** The ball goes past the bat at the end it was heading for (dir -1 west,
+   *  1 east), off the table and onto the floor, where it bounces and rolls. */
+  missBall(dir: number): void {
+    const b = this.pingBall
+    if (!b || !b.visible) return
+    b.position.x = this.pingAt.x + dir * 1.75
+    this.dead = { vx: dir * 3.6, vy: 0.4, vz: (cosmetic() - 0.5) * 1.2 }
+  }
+
+  private dropBall(delta: number): void {
+    const d = this.dead
+    const b = this.pingBall
+    if (!d || !b || !b.visible) return
+    const dt = Math.min(delta, 1 / 30)
+    d.vy -= 9.8 * dt
+    b.position.x += d.vx * dt
+    b.position.y += d.vy * dt
+    b.position.z += d.vz * dt
+    const r = 0.035
+    if (b.position.y < r) {
+      b.position.y = r
+      // A light ball: a lively bounce, then it skitters away.
+      if (Math.abs(d.vy) > 0.4) this.pings.table++
+      d.vy = Math.abs(d.vy) * 0.62
+      d.vx *= 0.85
+      d.vz *= 0.85
+      if (d.vy < 0.3) d.vy = 0
+    }
+    if (d.vy === 0 && b.position.y <= r) {
+      const k = Math.exp(-dt * 1.8)
+      d.vx *= k
+      d.vz *= k
+    }
+    const sh = this.pingShadow
+    if (sh) {
+      sh.position.set(b.position.x, 0.014, b.position.z)
+      const lift = b.position.y
+      sh.scale.setScalar(1 + lift * 0.8)
+      ;(sh.material as MeshBasicMaterial).opacity = Math.max(0.08, 0.4 - lift * 0.35)
+    }
+  }
+
+  /** Places the ball for a rally phase; null takes it away (keepDead: a
+   *  missed ball still rolling stays where it is). */
+  rally(phase: number | null, drift: number, keepDead = false): void {
     const b = this.pingBall
     if (!b) return
+    if (phase == null && keepDead && this.dead) return
+    if (phase != null || !keepDead) this.dead = null
     b.visible = phase != null
     if (this.pingShadow) this.pingShadow.visible = phase != null
     if (phase == null) {
@@ -1106,6 +1155,7 @@ export class Dynamic {
     this.swingBag(delta)
     this.runBelt(delta)
     this.rollBalls(delta)
+    this.dropBall(delta)
     this.moveItems(delta)
     // Doors have weight. The game moves each door's openness steadily; what
     // is drawn follows it on a spring, so a door gathers speed, swings a

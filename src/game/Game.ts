@@ -409,7 +409,7 @@ export class Game implements World {
     if (this.pingPause > 0) {
       this.pingPause -= delta
       west.rally = east.rally = undefined
-      this.dynamic.rally(null, 0)
+      this.dynamic.rally(null, 0, true)
       if (this.pingPause > 0) return
       this.rallyPhase = 0
     }
@@ -431,8 +431,9 @@ export class Game implements World {
       this.pingSwing = -1
       if (point) {
         score[point]++
-        this.pingPause = 1.3
-        this.dynamic.rally(null, 0)
+        this.pingPause = 1.6
+        // The ball goes on past whoever missed it.
+        this.dynamic.missBall(point === 'them' ? this.pinging : -this.pinging)
         const line = `${score.me} - ${score.them}`
         const foe = this.prisoners.find((o) => o.body === (this.pinging === -1 ? east : west))
         const pick = (l: string[]) => l[Math.floor(this.rng() * l.length)]
