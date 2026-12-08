@@ -466,9 +466,9 @@ function batGeometry(): BufferGeometry {
   const hand = bindPos('handslot.r')
   const handle = new BoxGeometry(0.03, 0.025, 0.11)
   handle.translate(hand.x, hand.y, hand.z + 0.02)
-  const blade = new CylinderGeometry(0.075, 0.075, 0.014, 14)
-  blade.rotateZ(Math.PI / 2)
-  blade.translate(hand.x, hand.y, hand.z + 0.14)
+  // The face square to the slot's y, so from above it reads as a red disc.
+  const blade = new CylinderGeometry(0.085, 0.085, 0.016, 14)
+  blade.translate(hand.x, hand.y, hand.z + 0.15)
   return onBone(mergeGeometries([paint(handle.toNonIndexed(), HEX.wood), paint(blade.toNonIndexed(), HEX.clothesRed)]), 'handslot.r')
 }
 

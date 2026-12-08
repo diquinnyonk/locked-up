@@ -184,9 +184,14 @@ function tick(delta: number): void {
     for (const b of bodies) {
       b.poseTime = Number(freeze)
       b.stride = Number(freeze) * 3.2 * b.speed
+      // A table-tennis player is in a rally: a stroke every 1.7 s.
+      if (b.bat) b.rally = 1.7 - (Number(freeze) % 1.7)
     }
     crowd.update(bodies, 0)
-  } else crowd.update(bodies, delta)
+  } else {
+    for (const b of bodies) if (b.bat) b.rally = 1.7 - (t % 1.7)
+    crowd.update(bodies, delta)
+  }
   for (const b of bodies) if (b.speed) b.x += 0
 }
 engine.onUpdate((delta) => {
