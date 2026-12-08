@@ -1413,6 +1413,26 @@ check('phone: "soon" flagged once they learn', !screenCall('see you soon bruv lo
   check('games: a bat calls someone over, and a ball you do not return is their point', !!partner && arrived && (game.pingScore?.them ?? 0) > 0, `partner ${partner?.name} arrived ${arrived} score ${JSON.stringify(game.pingScore)}`)
 }
 
+{
+  // Pool: shots from the end of the table pot balls, the white comes back
+  // when it goes in, and nothing ever leaves the cloth.
+  const { game } = fresh()
+  game.clock.skipTo(18 * 60 + 40)
+  run(game, 0.3)
+  const t = game.fixtures.poolTable
+  const d = game.dynamic as unknown as { pool: { balls: { x: number; z: number; sunk: number }[] }; shoot: (x: number, z: number, p: boolean, yaw: number) => boolean; playerPots: number }
+  let off = false
+  for (let i = 0; i < 12; i++) {
+    d.shoot(t.x - 2.5, t.z + ((i % 3) - 1) * 0.3, true, Math.PI / 2)
+    run(game, 6, () => {
+      for (const b of d.pool.balls) if (b.sunk < 0 && (Math.abs(b.x - t.x) > 1.91 || Math.abs(b.z - t.z) > 1.01)) off = true
+      return false
+    })
+  }
+  const pots = game.potted
+  check('games: lined-up pool shots pot balls and none leave the table', pots >= 3 && !off, `${pots} potted in 12, off the cloth ${off}`)
+}
+
 // ---- The Governor ----
 {
   const { game, log } = fresh()
