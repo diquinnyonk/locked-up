@@ -966,10 +966,8 @@ export class Person {
         this.ask('Cheer')
         break
       case 'search':
-        if (b.digging) {
-          this.fade = 0.35
-          this.ask('Idle')
-        } else this.ask('PickUp')
+        this.fade = 0.3
+        this.ask('Idle')
         break
     }
   }
@@ -1017,6 +1015,8 @@ export class Person {
     this.gesture(b, dt)
     this.rest(b, dt)
     if (b.pose === 'sit' && b.eating) this.eat(b)
+    if (b.pose === 'search' && !b.digging) this.rummage(b, dt)
+    else this.handsOn = 0
     if (b.pose === 'phone') this.call(b, dt)
     else this.onPhone = 0
     // Kneeling to dig eases in and out like any other blend.
@@ -1334,6 +1334,44 @@ export class Person {
   }
 
   private kneel = 0
+  private handsOn = 0
+
+  /**
+   * Hands-on work in front of them at waist height: going through a bag or
+   * a bunk, patting someone down, trying a door. Bent a little over it, the
+   * hands take turns reaching in, feeling about and drawing back, the head
+   * following whichever is busy; every few seconds they straighten, look at
+   * what they found and go back in.
+   */
+  private rummage(b: Body, dt: number): void {
+    this.handsOn = dt <= 0 ? 1 : Math.min(1, this.handsOn + dt * 3)
+    const w = ease(this.handsOn)
+    const t = b.poseTime * this.tempo + this.glance
+    // A look every five seconds or so: up, the right hand lifted to see.
+    const cyc = (t / 5.2) % 1
+    const look = cyc > 0.78 ? Math.sin(((cyc - 0.78) / 0.22) * Math.PI) : 0
+    const busy = 1 - look
+    // Hands alternate, each reach eased: in, feel, out.
+    const reach = (ph: number) => {
+      const c = ((t * 0.95 + ph) % 1 + 1) % 1
+      return c < 0.5 ? Math.sin(c * Math.PI * 2) ** 2 : 0
+    }
+    const r = reach(0) * busy
+    const l = reach(0.5) * busy
+    const feel = Math.sin(t * 9) * 0.06 * busy
+    this.turn('spine', AXIS_X, (0.22 + 0.06 * (r + l) - 0.18 * look) * w)
+    this.turn('chest', AXIS_X, (0.12 - 0.08 * look) * w)
+    this.turn('head', AXIS_X, (0.25 - 0.3 * look) * w)
+    this.turn('head', AXIS_Y, ((r - l) * 0.18 + look * 0.1) * w)
+    this.turn('chest', AXIS_Y, (r - l) * 0.08 * w)
+    for (const [side, out, k] of [['r', -1, r], ['l', 1, l]] as const) {
+      const lift = side === 'r' ? look : 0
+      this.turn(`upperarm_${side}`, AXIS_X, (-0.45 - 0.35 * k - 0.35 * lift + feel) * w)
+      this.turn(`upperarm_${side}`, AXIS_Z, -out * (0.25 + 0.08 * k) * w)
+      this.turn(`lowerarm_${side}`, AXIS_X, (-0.75 + 0.35 * k - 0.6 * lift) * w)
+      this.turn(`hand_${side}`, AXIS_X, (0.3 * k - feel * 2) * w)
+    }
+  }
   private onPhone = 0
 
   /**
