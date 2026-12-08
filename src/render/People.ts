@@ -556,6 +556,28 @@ const FIGHT_ROUND = FIGHT.reduce((t, m) => t + m.len, 0)
 const LIE_BACK = 0.5
 const LIE_UP = 0.09
 
+/**
+ * A blanket over a sleeper's legs: a unit block (1 x 1 x 1, centred) whose
+ * top is pillowed and falls away at the sides and the foot, and whose
+ * skirt spreads where it drapes onto the mattress. Placed and stretched
+ * each frame between the hips and the feet (see Person.tuck).
+ */
+function blanketGeometry(): BufferGeometry {
+  const g = new BoxGeometry(1, 1, 1, 10, 3, 10)
+  const p = g.attributes.position
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i)
+    const y = p.getY(i)
+    const z = p.getZ(i)
+    const fall = 1 - 0.55 * Math.abs(2 * x) ** 3 - 0.5 * Math.max(0, 2 * z) ** 4
+    const low = 0.5 - y
+    p.setXYZ(i, x * (1 + 0.18 * low), -0.5 + (y + 0.5) * fall, z * (1 + 0.06 * low))
+  }
+  g.computeVertexNormals()
+  return paint(g.toNonIndexed(), HEX.blanket)
+}
+const BLANKET = blanketGeometry()
+
 /** The soft bloom round a lit torch lens, shared by every torch; its
  *  opacity follows the dark (see People.setNight). */
 const GLOW = new SpriteMaterial({ blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })
@@ -666,6 +688,36 @@ export class Person {
     glow.renderOrder = 5
     this.lens.add(glow)
     this.extras.torch.add(this.lens, this.aim)
+    this.blanket.layers.enable(SOLID_LAYER)
+    this.blanket.visible = false
+    this.root.add(this.blanket)
+  }
+
+  private readonly blanket = new Mesh(BLANKET, toon(0xffffff, { tinted: true }))
+
+  /**
+   * Asleep, the bunk's blanket is over them from the waist down: laid from
+   * the hips to past the feet as they lie now, so it follows a knee drawn
+   * up or a leg stretched out, and pulled up (or thrown off) over a moment
+   * rather than appearing.
+   */
+  private tuck(b: Body, dt: number): void {
+    const w = this.layer('blanket', b.pose === 'sleep', dt, 1.6)
+    this.blanket.visible = w > 0.02
+    if (!this.blanket.visible) return
+    const hip = this.root.worldToLocal(this.boneWorld('hips'))
+    const foot = this.root.worldToLocal(this.boneWorld('foot.l').add(this.boneWorld('foot.r')).multiplyScalar(0.5))
+    const dx = foot.x - hip.x
+    const dz = foot.z - hip.z
+    const run = Math.hypot(dx, dz) || 1
+    const back = 0.24
+    const len = run + back + 0.32
+    const mid = len / 2 - back
+    const bottom = Math.min(hip.y, foot.y) - 0.2
+    const tall = (Math.max(hip.y, foot.y) - bottom + 0.2) * ease(w)
+    this.blanket.position.set(hip.x + (dx / run) * mid, bottom + tall / 2, hip.z + (dz / run) * mid)
+    this.blanket.rotation.set(0, Math.atan2(dx, dz), 0)
+    this.blanket.scale.set(0.86, Math.max(0.001, tall), len)
   }
 
   private readonly lens = new Object3D()
@@ -1124,6 +1176,7 @@ export class Person {
       this.turn('chest', this.flinchAxis, this.flinch * 0.6)
       this.turn('head', this.flinchAxis, this.flinch * 0.55)
     }
+    this.tuck(b, dt)
   }
 
   /**
