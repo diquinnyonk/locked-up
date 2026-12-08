@@ -1336,6 +1336,32 @@ check('phone: "soon" flagged once they learn', !screenCall('see you soon bruv lo
   })
   check('officers: Mr Wellbeloved lets you off once a day', fired && !soft.chasing, log.slice(-2).join(' | '))
 }
+{
+  // Seen out at night: the officer gives chase and calls it in on the radio,
+  // and the others within earshot put a hand to their sets to hear it.
+  const { game } = fresh()
+  const hard = game.guards.find((g) => g.trait !== 'soft' && g.ko <= 0)!
+  game.clock.skipTo(23 * 60)
+  run(game, 0.3)
+  put(game, 64, 23)
+  run(game, 0.1)
+  const chased = run(game, 8, () => {
+    if (!hard.chasing) {
+      hard.stop()
+      hard.body.x = game.player.body.x + 2.5
+      hard.body.z = game.player.body.z
+      hard.body.yaw = Math.atan2(-2.5, 0)
+    }
+    return hard.chasing
+  })
+  run(game, 0.1)
+  const calling = !!hard.body.radio
+  const near = game.guards.filter((o) => o !== hard && o.ko <= 0 && Math.hypot(o.x - hard.x, o.z - hard.z) < 45)
+  let heard = false
+  run(game, 1.6, () => (heard = near.some((o) => o.body.radio)))
+  run(game, 3)
+  check('officers: a chase is called in on the radio and heard nearby', chased && calling && (heard || near.length === 0) && !game.guards.some((o) => o.body.radio), `${hard.name} chasing ${chased} calling ${calling}, ${near.length} near, heard ${heard}`)
+}
 
 // ---- The Governor ----
 {
