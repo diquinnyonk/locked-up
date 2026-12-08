@@ -434,11 +434,22 @@ export class Game implements World {
         this.pingPause = 1.3
         this.dynamic.rally(null, 0)
         const line = `${score.me} - ${score.them}`
+        const foe = this.prisoners.find((o) => o.body === (this.pinging === -1 ? east : west))
+        const pick = (l: string[]) => l[Math.floor(this.rng() * l.length)]
         if (score.me >= 7 || score.them >= 7) {
           const won = score.me > score.them
-          this.toast(won ? `Game to you, ${line}. They want a rematch.` : `Lost ${line}. "Again?"`, won ? 'good' : 'neutral')
+          // A game together breaks the ice, win or lose (a close one most).
+          if (foe) {
+            const close = Math.abs(score.me - score.them) <= 2
+            foe.trust = Math.min(1, foe.trust + (close ? 0.1 : 0.06))
+            foe.say(won ? pick(['Rematch. Tomorrow.', 'You hustled me.', 'Fair play.']) : pick(['Unlucky, mate.', 'Get practising.', "Tea's on you."]), 2.8)
+          }
+          this.toast(won ? `Game to you, ${line}.${foe ? ` ${foe.name} shakes your hand.` : ''}` : `Lost ${line}.${foe ? ` ${foe.name} looks very pleased.` : ''}`, won ? 'good' : 'neutral')
           this.pingScore = { me: 0, them: 0 }
-        } else this.toast(point === 'me' ? `They miss. ${line}` : `You miss it. ${line}`, point === 'me' ? 'good' : 'neutral')
+        } else {
+          if (foe && this.rng() < 0.4) foe.say(point === 'me' ? pick(['Net!', 'Ah, come on.', 'Lucky.']) : pick(['Too slow.', 'Get in!', "Don't blink."]), 1.8)
+          this.toast(point === 'me' ? `They miss. ${line}` : `You miss it. ${line}`, point === 'me' ? 'good' : 'neutral')
+        }
         return
       }
     }
