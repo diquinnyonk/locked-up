@@ -982,7 +982,8 @@ export class Person {
         this.ask('Idle')
         break
       case 'wave':
-        this.ask('Cheer')
+        this.fade = 0.25
+        this.ask('Idle')
         break
       case 'search':
         this.fade = 0.3
@@ -1039,6 +1040,10 @@ export class Person {
     else this.handsOn = 0
     if (this.carrying(b)) this.shine(b)
     if (b.pose === 'cuffed') this.cuffed(b)
+    if (b.pose === 'wave') {
+      if (b.climbing) this.climb(b)
+      else this.waving(b, dt)
+    } else this.waveIn = 0
     const drilling = b.pose === 'stand' && !!b.drill && this.shownSpeed < 0.3
     this.workout = dt <= 0 ? (drilling ? 1 : 0) : clamp(this.workout + (drilling ? dt : -dt) * 2, 0, 1)
     if (this.workout > 0.002) this.exercise(b, ease(this.workout))
@@ -1363,6 +1368,44 @@ export class Person {
   private kneel = 0
 
   private workout = 0
+  private waveIn = 0
+
+  /**
+   * A wave: the right arm up, elbow out, the forearm upright and swinging
+   * from the elbow, the hand loose; the head tilts a little with it and
+   * the other arm hangs easy. It starts with the hand coming up, not there.
+   */
+  private waving(b: Body, dt: number): void {
+    this.waveIn = dt <= 0 ? 1 : Math.min(1, this.waveIn + dt * 3)
+    const w = ease(this.waveIn)
+    const t = b.poseTime * this.tempo + this.glance
+    const swing = Math.sin(t * 7.5)
+    this.turn('upperarm_r', AXIS_Z, -1.4 * w)
+    this.turn('upperarm_r', AXIS_X, -0.25 * w)
+    this.turn('lowerarm_r', AXIS_Z, (-1.25 + 0.4 * swing) * w)
+    this.turn('hand_r', AXIS_Z, 0.25 * swing * w)
+    this.turn('head', AXIS_Z, -0.06 * w)
+    this.turn('chest', AXIS_Z, (0.05 + 0.02 * swing) * w)
+  }
+
+  /**
+   * Up the rope: hand over hand, each hand reaching high and pulling down
+   * to the chest while the other goes up; the knees come up in turn to
+   * walk the feet up the wall; the head tipped back to see the top.
+   */
+  private climb(b: Body): void {
+    const t = b.poseTime * 2.4
+    for (const [side, ph] of [['r', 0], ['l', Math.PI]] as const) {
+      const reach = 0.5 + 0.5 * Math.sin(t + ph)
+      this.turn(`upperarm_${side}`, AXIS_X, -(1.7 + 1.0 * reach))
+      this.turn(`lowerarm_${side}`, AXIS_X, -(0.9 - 0.8 * reach))
+      const step = Math.max(0, Math.sin(t + ph + Math.PI / 2))
+      this.turn(`upperleg_${side}`, AXIS_X, -(0.3 + 0.8 * step))
+      this.turn(`lowerleg_${side}`, AXIS_X, 0.3 + 1.0 * step)
+    }
+    this.turn('spine', AXIS_X, -0.1)
+    this.turn('head', AXIS_X, -0.35)
+  }
 
   /**
    * The gym. Squats: arms out straight ahead for balance, down until the

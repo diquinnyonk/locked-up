@@ -380,6 +380,7 @@ export class PlayerActions {
     this.game.climb = { t: 3.5, tx }
     this.game.methodHint = 'wall'
     this.game.player.body.pose = 'wave'
+    this.game.player.body.climbing = true
     this.game.player.body.yaw = 0
     this.game.emit({ x: this.game.player.body.x, z: this.game.player.body.z, radius: 8, kind: 'clank' })
     this.game.toast('The hook catches. You climb...', 'neutral')
@@ -392,6 +393,7 @@ export class PlayerActions {
     this.game.updateIllegal()
     if (c.t <= 0) {
       this.game.climb = null
+      this.game.player.body.climbing = false
       this.game.player.inventory.remove('grapple')
       this.game.placePlayer((c.tx + 0.5) * TILE, 60.7 * TILE)
       this.game.player.zone = 'outside'

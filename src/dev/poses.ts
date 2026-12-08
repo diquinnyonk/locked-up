@@ -52,6 +52,8 @@ const all: Spec[] = [
   { pose: 'search', speed: 0, label: 'search' },
   { pose: 'phone', speed: 0, label: 'phone' },
   { pose: 'cuffed', speed: 1.6, label: 'cuffed' },
+  { pose: 'wave', speed: 0, label: 'wave' },
+  { pose: 'wave', speed: 0, label: 'climb', style: { climbing: true } },
   { pose: 'stand', speed: 0, label: 'squat', style: { drill: 1 } },
   { pose: 'stand', speed: 0, label: 'curl', style: { drill: 2 } },
   { pose: 'walk', speed: 2.4, label: 'torch', style: { torch: true, top: HEX.guardShirt, trousers: HEX.guardTrousers, cap: true, uniform: true, hair: null } },

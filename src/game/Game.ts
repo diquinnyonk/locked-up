@@ -606,6 +606,7 @@ export class Game implements World {
     this.lure = null
     this.alarm.active = false
     this.climb = null
+    this.player.body.climbing = false
     this.keyHold = null
     for (const g of this.guards) {
       g.chasing = false
