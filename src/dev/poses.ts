@@ -50,6 +50,7 @@ const all: Spec[] = [
   { pose: 'stand', speed: 0, label: 'behind', style: { stance: 2, top: HEX.guardShirt, trousers: HEX.guardTrousers, cap: true, uniform: true, hair: null } },
   { pose: 'stand', speed: 0, label: 'hips', style: { stance: 3 } },
   { pose: 'search', speed: 0, label: 'search' },
+  { pose: 'phone', speed: 0, label: 'phone' },
   { pose: 'search', speed: 0, label: 'dig', style: { digging: true } },
 ]
 const demo = q.get('demo') === 'loco' || q.get('demo') === 'getup'

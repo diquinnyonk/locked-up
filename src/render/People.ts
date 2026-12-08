@@ -422,6 +422,21 @@ function spoonGeometry(): BufferGeometry {
   return onBone(mergeGeometries([paint(handle.toNonIndexed(), HEX.metal), paint(bowl.toNonIndexed(), HEX.metal)]), 'handslot.r')
 }
 
+/** A payphone receiver in the right hand: a grip with a cup at each end. */
+function handsetGeometry(): BufferGeometry {
+  const hand = bindPos('handslot.r')
+  const grip = new BoxGeometry(0.06, 0.05, 0.26)
+  grip.translate(hand.x, hand.y, hand.z)
+  const parts = [paint(grip.toNonIndexed(), HEX.ink)]
+  for (const end of [-1, 1]) {
+    const cup = new CylinderGeometry(0.055, 0.045, 0.06, 10)
+    cup.rotateZ(Math.PI / 2)
+    cup.translate(hand.x - 0.035, hand.y, hand.z + end * 0.12)
+    parts.push(paint(cup.toNonIndexed(), HEX.ink))
+  }
+  return onBone(mergeGeometries(parts), 'handslot.r')
+}
+
 /**
  * Where the mouth goes on each head, in bind space: under the nose, on the
  * surface of the face (found from the head's own vertices, so a beard puts
@@ -450,6 +465,7 @@ const MOUTH = (() => {
 const ACCESSORY = {
   shiv: shivGeometry(),
   spoon: spoonGeometry(),
+  handset: handsetGeometry(),
   cap: capGeometry(),
   uniform: uniformGeometry(),
   clergy: clergyGeometry(),
@@ -578,6 +594,7 @@ export class Person {
     this.extras = {
       shiv: extra(ACCESSORY.shiv, 'handslot.r'),
       spoon: extra(ACCESSORY.spoon, 'handslot.r'),
+      handset: extra(ACCESSORY.handset, 'handslot.r'),
       cap: extra(ACCESSORY.cap, 'head'),
       uniform: extra(ACCESSORY.uniform, 'chest'),
       clergy: extra(ACCESSORY.clergy, 'chest'),
@@ -774,6 +791,7 @@ export class Person {
   update(b: Body, delta: number, animate = true): void {
     this.root.visible = b.visible
     this.extras.shiv.visible = b.shiv
+    this.extras.handset.visible = !b.shiv && b.pose === 'phone'
     this.extras.spoon.visible = !b.shiv && ((b.pose === 'sit' && !!b.eating) || (b.pose === 'search' && !!b.digging))
     if (!b.visible) return
     this.talk(b, delta)
@@ -941,7 +959,8 @@ export class Person {
         this.ask('Idle')
         break
       case 'phone':
-        this.ask('Use_Item')
+        this.fade = 0.3
+        this.ask('Idle')
         break
       case 'wave':
         this.ask('Cheer')
@@ -998,6 +1017,8 @@ export class Person {
     this.gesture(b, dt)
     this.rest(b, dt)
     if (b.pose === 'sit' && b.eating) this.eat(b)
+    if (b.pose === 'phone') this.call(b, dt)
+    else this.onPhone = 0
     // Kneeling to dig eases in and out like any other blend.
     const kneel = b.pose === 'search' && !!b.digging
     this.kneel += ((kneel ? 1 : 0) - this.kneel) * (dt <= 0 ? 1 : 1 - Math.exp(-dt * 4))
@@ -1313,6 +1334,36 @@ export class Person {
   }
 
   private kneel = 0
+  private onPhone = 0
+
+  /**
+   * On the payphone: the receiver up at the ear, elbow out, the head tilted
+   * into it, the weight on one hip; the free hand rests on the hip and now
+   * and then comes up to make a point, and every so often they glance round
+   * to see who is listening.
+   */
+  private call(b: Body, dt: number): void {
+    this.onPhone = dt <= 0 ? 1 : Math.min(1, this.onPhone + dt * 2.5)
+    const w = ease(this.onPhone)
+    const t = b.poseTime * this.tempo + this.glance
+    const point = Math.max(0, Math.sin(t * 0.7)) ** 4
+    const beat = Math.max(0, Math.sin(t * 4.3)) ** 2 * point
+    this.turn('upperarm_r', AXIS_X, -0.35 * w)
+    this.turn('upperarm_r', AXIS_Z, -0.8 * w)
+    this.turn('lowerarm_r', AXIS_Z, -2.3 * w)
+    this.turn('lowerarm_r', AXIS_X, -0.3 * w)
+    this.turn('hand_r', AXIS_X, 0.3 * w)
+    this.turn('head', AXIS_Z, -0.16 * w)
+    this.turn('hips', AXIS_Z, 0.05 * w)
+    this.turn('spine', AXIS_Z, -0.05 * w)
+    // The free hand: on the hip, or up and talking.
+    const rest = 1 - point
+    this.turn('upperarm_l', AXIS_Z, (0.6 * rest + 0.2 * point) * w)
+    this.turn('upperarm_l', AXIS_X, (0.1 * rest - 0.35 * point) * w)
+    this.turn('lowerarm_l', AXIS_Z, -1.2 * rest * w)
+    this.turn('lowerarm_l', AXIS_X, (-0.3 * rest - (1.0 - beat * 0.4) * point) * w)
+    this.turn('head', AXIS_X, beat * 0.08 * w)
+  }
 
   /**
    * Digging the tunnel: down on both knees over the hole, bent low, both
