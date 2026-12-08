@@ -1202,19 +1202,29 @@ export class Dynamic {
     }
     const n = Math.min(16, list.length)
     for (let i = 0; i < n; i++) this.snowballMesh.setMatrixAt(i, this.snowM.makeTranslation(list[i].x, list[i].y, list[i].z))
+    // Loose powder shed along the way: a faint wake behind each.
+    if (n) {
+      const pool = this.powder()
+      for (let i = 0; i < n; i++) if (cosmetic() < 0.3) pool.add(list[i].x, list[i].y, list[i].z, (cosmetic() - 0.5) * 0.3, -0.1 - cosmetic() * 0.2, (cosmetic() - 0.5) * 0.3)
+    }
     this.snowballMesh.count = n
     this.snowballMesh.instanceMatrix.needsUpdate = true
   }
 
   /** A snowball bursts: a puff of powder thrown out all round, more for a
    *  square hit. */
-  splat(x: number, y: number, z: number, strength: number): void {
+  private powder(): Puffs {
     let pool = this.kicks.get(POWDER)
     if (!pool) {
-      pool = new Puffs(90, POWDER)
+      pool = new Puffs(140, POWDER)
       this.kicks.set(POWDER, pool)
       this.group.add(pool.points)
     }
+    return pool
+  }
+
+  splat(x: number, y: number, z: number, strength: number): void {
+    const pool = this.powder()
     const n = Math.round(5 + strength * 5)
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2 + cosmetic()
