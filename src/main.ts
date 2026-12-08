@@ -82,8 +82,8 @@ try {
     if (game.dynamic.strike(b.x, b.z, b.yaw)) setTimeout(() => sfx.step(0.9, 'floor'), 240)
   }
   // A pool shot sends the white down the table; each knock clicks.
-  people.onShot = (_i, b) => {
-    if (game.dynamic.shoot(b.x, b.z)) sfx.step(0.5, 'tarmac')
+  people.onShot = (i, b) => {
+    if (game.dynamic.shoot(b.x, b.z, i === 0, b.yaw)) sfx.step(0.5, 'tarmac')
   }
   people.onDig = (i, b) => {
     if (!started) return
@@ -362,6 +362,11 @@ engine.onUpdate((delta) => {
     if (game.dynamic.clicks > 0) {
       sfx.tock(Math.min(0.8, 0.35 + game.dynamic.clicks * 0.12) * near(game.fixtures.poolTable), 2500, 0.05)
       game.dynamic.clicks = 0
+    }
+    // A ball dropping into a pocket: a low, wooden knock.
+    if (game.dynamic.pots > 0) {
+      sfx.tock(0.6 * near(game.fixtures.poolTable), 420, 0.12)
+      game.dynamic.pots = 0
     }
     const pings = game.dynamic.pings
     if (pings.bat + pings.table > 0) {

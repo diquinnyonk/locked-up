@@ -63,6 +63,19 @@ export interface LooseItem {
   zone: string
 }
 
+interface PoolBall {
+  m: Mesh
+  x: number
+  z: number
+  vx: number
+  vz: number
+  /** Seconds since it dropped into a pocket; -1 on the table. */
+  sunk: number
+}
+
+/** The pockets, as fractions of the cloth's half length and width. */
+const POCKETS: [number, number][] = [[-1, -1], [0, -1], [1, -1], [-1, 1], [0, 1], [1, 1]]
+
 export class Dynamic {
   readonly group = new Group()
   private readonly doors: DoorVisual[] = []
@@ -131,33 +144,84 @@ export class Dynamic {
    * sends the white at one of the others; they knock each other about,
    * come off the cushions losing a little each time, and roll to a stop.
    */
-  private pool: { x: number; z: number; balls: { m: Mesh; x: number; z: number; vx: number; vz: number }[] } | null = null
+  private pool: { x: number; z: number; balls: PoolBall[]; rack: number } | null = null
+  /** Balls dropped into a pocket since last asked (for the sound), and how
+   *  many of them came off the player's own shots. */
+  pots = 0
+  playerPots = 0
+  private shotBy: 'player' | 'other' | null = null
 
   setPoolTable(x: number, z: number): void {
     // Bright, and not outlined: at this size an outline is most of the ball.
     const hexes = [HEX.paper, HEX.clothesRed, HEX.clothesYellow, HEX.bookBlue, HEX.clothesRed, HEX.clothesYellow]
-    const balls = hexes.map((hex, i) => {
+    const balls = hexes.map((hex) => {
       const m = new Mesh(mergePainted([ball(0.1, { x: 0, y: 0, z: 0 }, hex)]), toon(0xffffff, { tinted: true }))
-      const b = { m, x: x - 0.8 + i * 0.32, z: z + ((i * 7) % 3) * 0.2 - 0.2, vx: 0, vz: 0 }
-      m.position.set(b.x, 0.96, b.z)
       this.group.add(m)
-      return b
+      return { m, x: 0, z: 0, vx: 0, vz: 0, sunk: -1 }
     })
-    this.pool = { x, z, balls }
+    // The six pockets, dark holes at the corners and the middle of each side.
+    const holes = POCKETS.map(([px, pz]) => cyl(0.13, 0.13, 0.012, { x: x + px * 1.86, y: 0.861, z: z + pz * 0.96 }, HEX.ink, 14))
+    this.group.add(solid(mergePainted(holes)))
+    this.pool = { x, z, balls, rack: 0 }
+    this.rackUp()
   }
 
-  /** A player at (x, z) plays their shot. Returns true if it was at this table. */
-  shoot(x: number, z: number): boolean {
+  /** Sets the balls out again: the white at one end, the rest in a little
+   *  triangle at the other. */
+  private rackUp(): void {
+    const t = this.pool
+    if (!t) return
+    const spots = [[-0.95, 0], [0.7, 0], [0.88, -0.105], [0.88, 0.105], [1.06, -0.21], [1.06, 0]]
+    t.balls.forEach((b, i) => {
+      b.x = t.x + spots[i][0]
+      b.z = t.z + spots[i][1]
+      b.vx = b.vz = 0
+      b.sunk = -1
+      b.m.visible = true
+      b.m.position.set(b.x, 0.96, b.z)
+    })
+  }
+
+  /**
+   * A player at (x, z), facing yaw, plays their shot. The white goes at the
+   * ball most nearly in line with where they face (with a little error);
+   * from anyone else, at one of them at random. True if it was at this table.
+   */
+  shoot(x: number, z: number, player = false, yaw = 0): boolean {
     const t = this.pool
     if (!t || Math.abs(x - t.x) > 3.2 || Math.abs(z - t.z) > 2.4) return false
     const cue = t.balls[0]
-    const target = t.balls[1 + Math.floor(cosmetic() * (t.balls.length - 1))]
-    const dx = target.x - cue.x + (cosmetic() - 0.5) * 0.12
-    const dz = target.z - cue.z + (cosmetic() - 0.5) * 0.12
+    if (cue.sunk >= 0) {
+      cue.sunk = -1
+      cue.m.visible = true
+      cue.x = t.x - 0.95
+      cue.z = t.z
+    }
+    const left = t.balls.slice(1).filter((b) => b.sunk < 0)
+    if (!left.length) return false
+    let target = left[Math.floor(cosmetic() * left.length)]
+    if (player) {
+      const fx = Math.sin(yaw)
+      const fz = Math.cos(yaw)
+      let best = -2
+      for (const b of left) {
+        const dx = b.x - cue.x
+        const dz = b.z - cue.z
+        const a = (dx * fx + dz * fz) / (Math.hypot(dx, dz) || 1)
+        if (a > best) {
+          best = a
+          target = b
+        }
+      }
+    }
+    const err = player ? 0.06 : 0.12
+    const dx = target.x - cue.x + (cosmetic() - 0.5) * err
+    const dz = target.z - cue.z + (cosmetic() - 0.5) * err
     const d = Math.hypot(dx, dz) || 1
-    const v = 2.2 + cosmetic() * 1.6
+    const v = 2.4 + cosmetic() * 1.6
     cue.vx = (dx / d) * v
     cue.vz = (dz / d) * v
+    this.shotBy = player ? 'player' : 'other'
     return true
   }
 
@@ -171,6 +235,7 @@ export class Dynamic {
     let best = t.balls[0]
     let fast = 0.05
     for (const b of t.balls) {
+      if (b.sunk >= 0) continue
       const v = Math.hypot(b.vx, b.vz)
       if (v > fast) {
         fast = v
@@ -206,6 +271,7 @@ export class Dynamic {
     const h = Math.min(delta, 1 / 20) / steps
     for (let s = 0; s < steps; s++) {
       for (const b of t.balls) {
+        if (b.sunk >= 0) continue
         // Rolling resistance and a little slide: they slow, then stop.
         const sp = Math.hypot(b.vx, b.vz)
         if (sp > 0) {
@@ -215,6 +281,15 @@ export class Dynamic {
         }
         b.x += b.vx * h
         b.z += b.vz * h
+        // Into a pocket: it drops, and is out of play.
+        if (POCKETS.some(([px, pz]) => Math.hypot(b.x - (t.x + px * 1.82), b.z - (t.z + pz * 0.92)) < (px === 0 ? 0.14 : 0.17))) {
+          b.sunk = 0
+          b.vx *= 0.3
+          b.vz *= 0.3
+          this.pots++
+          if (this.shotBy === 'player' && b !== t.balls[0]) this.playerPots++
+          continue
+        }
         if (Math.abs(b.x - t.x) > hx) {
           b.x = t.x + Math.sign(b.x - t.x) * hx
           b.vx *= -0.75
@@ -229,6 +304,7 @@ export class Dynamic {
         for (let j = i + 1; j < t.balls.length; j++) {
           const a = t.balls[i]
           const c = t.balls[j]
+          if (a.sunk >= 0 || c.sunk >= 0) continue
           const dx = c.x - a.x
           const dz = c.z - a.z
           const d2 = dx * dx + dz * dz
@@ -251,7 +327,29 @@ export class Dynamic {
           if (rel > 0.3) this.clicks++
         }
     }
-    for (const b of t.balls) b.m.position.set(b.x, 0.96, b.z)
+    let moving = false
+    for (const b of t.balls) {
+      if (b.sunk >= 0) {
+        // Dropping through the pocket and out of sight.
+        b.sunk += delta
+        b.x += b.vx * delta
+        b.z += b.vz * delta
+        b.m.position.set(b.x, 0.96 - b.sunk * b.sunk * 12, b.z)
+        b.m.visible = b.sunk < 0.25
+        continue
+      }
+      if (b.vx || b.vz) moving = true
+      b.m.position.set(b.x, 0.96, b.z)
+    }
+    if (!moving) this.shotBy = null
+    // Cleared: a moment's pause, then racked up again.
+    if (!moving && t.balls.slice(1).every((b) => b.sunk >= 0)) {
+      t.rack += delta
+      if (t.rack > 2.5) {
+        t.rack = 0
+        this.rackUp()
+      }
+    } else t.rack = 0
   }
 
   /**

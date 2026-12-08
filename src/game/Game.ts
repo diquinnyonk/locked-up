@@ -157,6 +157,8 @@ export class Game implements World {
   /** Punches on the bag this session, and how long the pump lasts (blows
    *  taken hurt less while it does). */
   bagPunches = 0
+  /** Balls you have potted at the pool table. */
+  potted = 0
   pumped = 0
   keyHold: { door: Door; t: number } | null = null
   climb: { t: number; tx: number } | null = null
@@ -1124,6 +1126,12 @@ export class Game implements World {
     this.punchTimer -= delta
     this.fightingFor = Math.max(0, this.fightingFor - delta)
     this.trainingFor = Math.max(0, this.trainingFor - delta)
+    if (this.dynamic.playerPots > 0) {
+      const n = this.dynamic.playerPots
+      this.dynamic.playerPots = 0
+      this.potted += n
+      this.toast(n > 1 ? `Two down at once. Somebody whistles.` : this.potted % 5 === 0 ? `That's ${this.potted} potted. They're starting to call you the Shark.` : 'Potted.', 'good')
+    }
     this.pumped = Math.max(0, this.pumped - delta)
     // A long break from the bag and the count starts again.
     if (this.trainingFor <= 0 && this.punchTimer < -20) this.bagPunches = 0
