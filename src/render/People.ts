@@ -1234,7 +1234,7 @@ export class Person {
     this.extras.dumbbellL.visible = bells
     w = this.layer('pool', b.pose === 'stand' && !!b.cue && this.shownSpeed < 0.3, dt, 2)
     this.extras.cue.visible = !!b.cue && (b.pose === 'stand' || b.pose === 'walk') && !b.shiv
-    if (w > 0) this.pool(w)
+    if (w > 0) this.pool(w, b.cueTime)
     w = this.layer('bat', b.pose === 'stand' && !!b.bat && this.shownSpeed < 0.3, dt, 2.5)
     this.extras.bat.visible = !!b.bat && (b.pose === 'stand' || b.pose === 'walk') && !b.shiv
     if (w > 0) this.tableTennis(w, b.rally)
@@ -1655,8 +1655,8 @@ export class Person {
   /** They have just played a shot (cleared once reported). */
   shot = false
 
-  private pool(w: number): void {
-    const t = (this.life * this.tempo + this.glance * 3) % 7
+  private pool(w: number, at?: number): void {
+    const t = at != null ? Math.min(at, 6.99) : (this.life * this.tempo + this.glance * 3) % 7
     if (this.cueT < 3.68 && t >= 3.68 && w > 0.5) this.shot = true
     this.cueT = t
     // 0..1 how far down over the table, eased in and out.

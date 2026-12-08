@@ -101,6 +101,9 @@ export interface Body {
   rally?: number
   /** A ball in play to follow with the eyes (unset: nothing). */
   watch?: { x: number; y: number; z: number }
+  /** Playing a single shot of your own: seconds into it (unset: the
+   *  renderer runs its own unhurried cycle of shots). */
+  cueTime?: number
   /** Playing pool: a cue in hand, leaning in over the table for shots. */
   cue?: boolean
   /** Down on the knees scraping at the tunnel. */

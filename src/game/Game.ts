@@ -138,6 +138,20 @@ export class Game implements World {
   methodHint: Method | null = null
   punchTimer = 0
   fightingFor = 0
+  /** Steps up to the pool table, cue in hand, for one shot. */
+  playPool(): void {
+    const b = this.player.body
+    const t = this.fixtures.poolTable
+    b.cue = true
+    b.cueTime = 0
+    b.pose = 'stand'
+    b.speed = 0
+    // Square on to the cloth from whichever side they stand.
+    const dx = t.x - b.x
+    const dz = t.z - b.z
+    b.yaw = Math.abs(dx) / 1.9 > Math.abs(dz) / 1.0 ? Math.atan2(Math.sign(dx), 0) : Math.atan2(0, Math.sign(dz))
+  }
+
   /** Working the punchbag: the fight stance, but nobody minds. */
   trainingFor = 0
   /** Punches on the bag this session, and how long the pump lasts (blows
@@ -1212,6 +1226,15 @@ export class Game implements World {
     if (p.inVent) b.pose = 'crawl'
     else if (this.seated) b.pose = 'sit'
     else if (this.fightingFor > 0 || this.trainingFor > 0) b.pose = 'fight'
+    else if (b.cueTime != null) {
+      // Playing a shot: walking off puts the cue down.
+      b.cueTime += delta
+      if (moving || b.cueTime > 5.6) {
+        b.cue = false
+        b.cueTime = undefined
+        b.pose = 'walk'
+      } else b.pose = 'stand'
+    }
     else if (b.pose !== 'phone' || moving) b.pose = 'walk'
     if (p.running && moving && !p.inVent) this.emit({ x: b.x, z: b.z, radius: 5 * (p.zone === 'yard' || p.zone === 'outside' ? weatherSteps(this.weather) : 1), kind: 'clank' })
 
