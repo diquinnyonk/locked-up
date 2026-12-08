@@ -117,6 +117,8 @@ export interface Body {
   /** A blow just landed: how hard (0..1), and where from. The renderer
    *  takes it (and sets it back to 0) and makes them flinch. */
   hit?: number
+  /** Seconds left on a snowball's mark down the front. */
+  snowy?: number
   hitFromX?: number
   hitFromZ?: number
   /** Seconds until a blow already thrown lands. */

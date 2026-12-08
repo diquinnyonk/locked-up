@@ -468,6 +468,27 @@ function snowballGeometry(): BufferGeometry {
   return onBone(paint(g.toNonIndexed(), 0xf4f7fa), 'handslot.r')
 }
 
+/** Snow that a snowball left stuck to the front of a jumper: a flattened
+ *  burst with a few crumbs thrown out round it. */
+function splatGeometry(): BufferGeometry {
+  const w = BODY.max.x - BODY.min.x
+  const y = neck.y - (neck.y - hips.y) * 0.38
+  const parts: BufferGeometry[] = []
+  const lump = (x: number, dy: number, r: number, sx = 1, sy = 1) => {
+    const g = new SphereGeometry(r, 9, 7)
+    g.scale(sx, sy, 0.6)
+    g.translate(x, y + dy, chestFront - 0.035 - Math.abs(x) * 0.25)
+    parts.push(paint(g.toNonIndexed(), 0xf2f6f9))
+  }
+  lump(w * 0.06, 0, w * 0.13, 1.15, 0.9)
+  lump(w * -0.05, w * 0.06, w * 0.08)
+  lump(w * 0.16, w * -0.05, w * 0.055)
+  lump(w * -0.09, w * -0.08, w * 0.045)
+  lump(w * 0.02, w * 0.14, w * 0.035)
+  lump(w * 0.2, w * 0.09, w * 0.03)
+  return onBone(mergeGeometries(parts), 'chest')
+}
+
 /** A table-tennis bat in the right hand: a short handle and a red blade
  *  running on out of the fist. */
 function batGeometry(): BufferGeometry {
@@ -547,6 +568,7 @@ const ACCESSORY = {
   dumbbellR: dumbbellGeometry('r'),
   dumbbellL: dumbbellGeometry('l'),
   snowball: snowballGeometry(),
+  splat: splatGeometry(),
   cap: capGeometry(),
   uniform: uniformGeometry(),
   clergy: clergyGeometry(),
@@ -723,6 +745,7 @@ export class Person {
       dumbbellR: extra(ACCESSORY.dumbbellR, 'handslot.r'),
       dumbbellL: extra(ACCESSORY.dumbbellL, 'handslot.l'),
       snowball: extra(ACCESSORY.snowball, 'handslot.r'),
+      splat: extra(ACCESSORY.splat, 'chest'),
       cap: extra(ACCESSORY.cap, 'head'),
       uniform: extra(ACCESSORY.uniform, 'chest'),
       clergy: extra(ACCESSORY.clergy, 'chest'),
@@ -987,6 +1010,7 @@ export class Person {
     this.extras.handset.visible = !b.shiv && b.pose === 'phone'
     this.extras.spoon.visible = !b.shiv && ((b.pose === 'sit' && !!b.eating) || (b.pose === 'search' && !!b.digging))
     if (!b.visible) return
+    if (b.snowy) b.snowy = Math.max(0, b.snowy - delta)
     this.talk(b, delta)
     this.blink(b, delta)
     // Breathing out: every three seconds or so at rest, faster on the move.
@@ -1252,6 +1276,12 @@ export class Person {
     if (w > 0) this.throwing(w, b.throwT ?? 1.45)
     // Scooped up, packed and held until it is let go.
     this.extras.snowball.visible = b.throwT != null && b.throwT > 0.32 && b.throwT < 0.95 && !b.shiv
+    // A snowball's mark, crumbling away over a few seconds.
+    if (b.snowy != null && b.snowy > 0) {
+      const k = Math.min(1, b.snowy / 2)
+      this.extras.splat.visible = k > 0.05
+      this.extras.splat.scale.setScalar(0.55 + 0.45 * k)
+    } else this.extras.splat.visible = false
     w = this.layer('radio', !!b.radio && b.pose !== 'down' && b.pose !== 'sleep' && b.pose !== 'crawl', dt, 6)
     if (w > 0) this.keyRadio(w)
     w = this.layer('phone', b.pose === 'phone', dt, 2.5)

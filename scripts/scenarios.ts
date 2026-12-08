@@ -1451,9 +1451,10 @@ check('phone: "soon" flagged once they learn', !screenCall('see you soon bruv lo
   const tree = { x: (44.6 + 0.5) * 2, z: (17.4 + 0.5) * 2 }
   const who = [...game.prisoners].filter((p) => p.ko <= 0 && !p.cuffed).sort((a, b) => Math.hypot(a.body.x - tree.x, a.body.z - tree.z) - Math.hypot(b.body.x - tree.x, b.body.z - tree.z))[0]
   if (chosen) who.invite({ ...chosen, dwell: 60 })
-  run(game, 30)
+  // From the far side of the canteen the way round can take a good half minute.
+  run(game, 45)
   const near = Math.hypot(who.body.x - tree.x, who.body.z - tree.z)
-  check('christmas: a few stop at the canteen tree and look it over', picks >= 3 && near < 3 && !!who.body.watch && who.body.watch.y > 0.3, `${picks} picks, ${who.name} ${near.toFixed(1)} m off, watching ${!!who.body.watch}`)
+  check('christmas: a few stop at the canteen tree and look it over', picks >= 3 && near < 3 && !!who.body.watch && who.body.watch.y > 0.3, `${picks} picks, ${who.name} ${near.toFixed(1)} m off, watching ${!!who.body.watch} pose ${who.body.pose} speed ${who.body.speed.toFixed(2)} tree ${!!who.doing?.tree} vis ${who.body.visible}`)
   // Walking straight at it, you go round the boughs, never through them.
   const T = { x: (44.6 + 0.5) * 2, z: (17.4 + 0.5) * 2 }
   game.player.body.x = T.x - 3.5

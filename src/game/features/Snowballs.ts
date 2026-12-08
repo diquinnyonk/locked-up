@@ -149,6 +149,7 @@ export class Snowballs {
           this.hits++
           if (f.by === 'player' && ++this.playerHits === 5) g.achieve('snowball')
           strike(t, this.body(f.by), 0.3)
+          t.snowy = 6
           if (f.at === 'player') g.toast(['Snow down your collar.', 'Right in the ear. Cold.', 'Splat. Everyone saw that.'][Math.floor(g.rng() * 3)], 'neutral')
           else if (g.rng() < 0.4 || f.by === 'player') g.say(t, ['Oi!', 'Right, you!', 'Down my neck!', "That's it, you're getting it.", 'Ha! Missed. No, wait.'][Math.floor(g.rng() * 5)], 1.8)
           // Payback, after a moment to scoop some up: always, if it was you.
