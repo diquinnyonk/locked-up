@@ -406,7 +406,7 @@ export class Prisoner extends Agent {
               const sh = f.showerHeads[Math.floor(rng() * f.showerHeads.length)]
               return { x: sh.x, z: sh.z, pose: 'stand', dwell: 10 }
             }, 0.6) ?? anyTile('hub', 'stand', 10)
-        } else if (r < 0.88 && w.season === 'christmas' && rng() < 0.35) {
+        } else if (r < 0.88 && w.season === 'christmas' && rng() < 0.45) {
           // Christmas: a stand in front of the canteen tree, looking it up
           // and down, lights and all.
           spot =
