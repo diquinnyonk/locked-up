@@ -183,6 +183,10 @@ export class PromptBuilder {
       if (near(cell.bunks[0].x, cell.bunks[0].z, 1.6) && this.game.clock.locked) add('E', 'Sleep (Z) till morning', () => this.game.actions.trySleep())
       if (!this.game.clock.locked && !this.game.lure && !p.inVent && !this.game.memory.lureIgnored) add('H', 'Shout for an officer: "Guv! There\'s a rat!"', () => this.game.actions.shoutForOfficer())
     }
+    if (this.game.snowballs.playerCan) {
+      const mark = this.game.snowballs.playerMark()
+      if (mark) add('R', `Throw a snowball at ${mark.name}`, () => this.game.snowballs.throwAt('player', mark))
+    }
     if (inv.has('rubble') && p.zone === 'yard' && !this.game.clock.locked) add('R', `Shake the rubble out of your trouser legs (${inv.count('rubble')})`, () => this.game.tunnelDig.scatterRubble())
     if (inv.has('spoon') && p.zone === 'yard') add('R', 'Grind the spoon flat on the concrete', () => this.game.pockets.craftNamed('flatSpoon'))
     this.game.missions.prompts(add)

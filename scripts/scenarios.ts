@@ -1521,6 +1521,27 @@ check('phone: "soon" flagged once they learn', !screenCall('see you soon bruv lo
     flinched ||= (c.body.hit ?? 0) > 0
   }
   check('snow: a snowball thrown square lands on them and they flinch', sb.hits > before && flinched, `hits ${before} to ${sb.hits}, flinched ${flinched}`)
+  // Your turn: face someone a few strides off and R throws one; they answer.
+  for (let i = 0; i < 20; i++) run(game, 0.1)
+  const pb = game.player.body
+  pb.x = c.body.x
+  pb.z = c.body.z - 5
+  pb.yaw = 0
+  ;(game.player as any).zone = 'yard'
+  c.body.pose = 'stand'
+  c.body.speed = 0
+  ;(game as any).buildPrompts()
+  const offer = game.prompts.find((x) => x.key === 'R' && x.label.startsWith('Throw a snowball'))
+  const thrownBefore = sb.thrown
+  offer?.run()
+  let wound = false
+  let answered = false
+  for (let i = 0; i < 60; i++) {
+    run(game, 0.1)
+    wound ||= pb.throwT != null
+    answered ||= game.prisoners.some((q) => q.body.throwT != null && (sb as any).winding.some((w: any) => w.at === 'player'))
+  }
+  check('snow: R throws a snowball at whoever you face', !!offer && wound && sb.thrown > thrownBefore, `${offer?.label} wound ${wound} thrown ${thrownBefore} to ${sb.thrown}`)
 }
 
 {

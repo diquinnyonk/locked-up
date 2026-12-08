@@ -1473,6 +1473,13 @@ export class Game implements World {
         b.pose = 'walk'
       } else b.pose = 'stand'
     }
+    else if (b.throwT != null) {
+      // Mid snowball throw: setting off drops it.
+      if (moving) {
+        b.throwT = undefined
+        b.pose = 'walk'
+      } else b.pose = 'stand'
+    }
     else if (b.pose !== 'phone' || moving) b.pose = 'walk'
     if (p.running && moving && !p.inVent) this.emit({ x: b.x, z: b.z, radius: 5 * (p.zone === 'yard' || p.zone === 'outside' ? weatherSteps(this.weather) : 1), kind: 'clank' })
 
