@@ -499,7 +499,6 @@ function shadeHex(hex: number, k: number): number {
 const tmpQ = new Quaternion()
 const qParent = new Quaternion()
 const qDelta = new Quaternion()
-const axisW = new Vector3()
 const m4 = new Matrix4()
 const tmpV = new Vector3()
 const tmpS = new Vector3()
@@ -1137,10 +1136,12 @@ export class Person {
   private turn(name: string, axis: Vector3, angle: number): void {
     const bone = this.bones[BONE_INDEX.get(boneName(name))!]
     if (!this.posed.has(bone)) this.posed.set(bone, bone.quaternion.clone())
-    bone.parent!.updateWorldMatrix(true, false)
-    bone.parent!.getWorldQuaternion(qParent)
-    axisW.copy(axis).applyQuaternion(this.root.quaternion)
-    qDelta.setFromAxisAngle(axisW, angle)
+    // The parent's rotation relative to the character, from the local
+    // rotations alone: no world matrices to bring up to date (the rig's
+    // scale is uniform, so it has no say in which way an axis points).
+    qParent.identity()
+    for (let o: Object3D | null = bone.parent; o && o !== this.root; o = o.parent) qParent.premultiply(o.quaternion)
+    qDelta.setFromAxisAngle(axis, angle)
     // local' = parent^-1 * delta * parent * local
     tmpQ.copy(qParent).invert().multiply(qDelta).multiply(qParent)
     bone.quaternion.premultiply(tmpQ)
