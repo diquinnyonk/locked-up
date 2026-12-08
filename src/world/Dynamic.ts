@@ -451,9 +451,34 @@ export class Dynamic {
     if (!d || !b || !b.visible) return
     const dt = Math.min(delta, 1 / 30)
     d.vy -= 9.8 * dt
-    b.position.x += d.vx * dt
+    // Off the walls: whichever way would take it into one turns back.
+    const open = (x: number, z: number) => this.grid.passable(Math.floor(x / TILE), Math.floor(z / TILE))
+    const nx = b.position.x + d.vx * dt
+    const nz = b.position.z + d.vz * dt
+    if (!open(nx, b.position.z)) d.vx *= -0.6
+    else b.position.x = nx
+    if (!open(b.position.x, nz)) d.vz *= -0.6
+    else b.position.z = nz
     b.position.y += d.vy * dt
-    b.position.z += d.vz * dt
+    // And off the furniture, below the height of a table top.
+    if (b.position.y < 0.8) {
+      const pos = { x: b.position.x, z: b.position.z }
+      this.grid.pushOutOfProps(pos, 0.035)
+      const px = pos.x - b.position.x
+      const pz = pos.z - b.position.z
+      const pd = Math.hypot(px, pz)
+      if (pd > 1e-5) {
+        const ux = px / pd
+        const uz = pz / pd
+        const into = d.vx * ux + d.vz * uz
+        if (into < 0) {
+          d.vx -= 1.6 * into * ux
+          d.vz -= 1.6 * into * uz
+        }
+        b.position.x = pos.x
+        b.position.z = pos.z
+      }
+    }
     const r = 0.035
     if (b.position.y < r) {
       b.position.y = r
