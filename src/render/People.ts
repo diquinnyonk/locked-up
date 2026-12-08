@@ -913,6 +913,7 @@ export class Person {
       const attack = FIGHT[this.combo * 2]
       const clip = b.poseTime < attack.len ? attack.clip : 'Unarmed_Idle'
       const fresh = clip !== this.move
+      if (fresh && clip !== 'Unarmed_Idle') this.swung = true
       this.move = clip
       // Squaring up from a run takes a moment longer than one swing to the next.
       this.fade = this.fightFor < 0.3 ? 0.14 : 0.08
@@ -929,6 +930,7 @@ export class Person {
       t -= m.len
     }
     const fresh = move.clip !== this.move
+    if (fresh && move.clip !== 'Unarmed_Idle') this.swung = true
     this.move = move.clip
     this.fade = this.fightFor < 0.35 ? 0.3 : 0.12
     this.ask(move.clip, 1, { restart: fresh && move.clip !== 'Unarmed_Idle', timeScale: move.rate })
@@ -1222,6 +1224,8 @@ export class Person {
 
   /** A blow just landed on them, this hard (cleared once reported). */
   impact = 0
+  /** They have just started a punch or a kick (cleared once reported). */
+  swung = false
 
   /** Their chest, in the world. */
   chestAt(out: Vector3): Vector3 {
@@ -2067,6 +2071,8 @@ export class People {
   onImpact: ((index: number, body: Body, strength: number, chest: Vector3) => void) | null = null
   /** They breathed out: where their mouth is, and which way they face. */
   onDig: ((index: number, body: Body) => void) | null = null
+  /** They began a punch or a kick. */
+  onSwing: ((index: number, body: Body) => void) | null = null
   onBreath: ((index: number, body: Body, mouth: Vector3, yaw: number) => void) | null = null
 
   /** Bodies[0] is the player. Anyone far from them animates less often,
@@ -2130,6 +2136,10 @@ export class People {
       if (p.impact > 0) {
         if (p.seen && b.visible && this.onImpact) this.onImpact(i, b, p.impact, p.chestAt(tmpV))
         p.impact = 0
+      }
+      if (p.swung) {
+        if (b.visible && this.onSwing) this.onSwing(i, b)
+        p.swung = false
       }
       if (p.stab) {
         if (p.seen && b.visible && this.onDig) this.onDig(i, b)

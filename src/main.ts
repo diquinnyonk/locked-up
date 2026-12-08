@@ -77,6 +77,10 @@ try {
     if (near) hitStop = Math.max(hitStop, 0.045 + strength * 0.05)
   }
   // Digging: grit flies out of the hole and the tool scrapes on every stab.
+  // Punches at the gym's bag land on it and set it swinging, with a thud.
+  people.onSwing = (_i, b) => {
+    if (game.dynamic.strike(b.x, b.z, b.yaw)) setTimeout(() => sfx.step(0.9, 'floor'), 240)
+  }
   people.onDig = (i, b) => {
     if (!started) return
     game.dynamic.dig(b.x, b.z, b.yaw)

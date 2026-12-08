@@ -100,6 +100,71 @@ export class Dynamic {
   }
 
   private chevron: ConeGeometry
+
+  /**
+   * The gym's punchbag hangs from its frame on a short chain and swings:
+   * a damped pendulum in two directions, kicked by each punch that lands
+   * (a beat after the swing starts, when the fist gets there), with a
+   * little twist so it never moves quite straight.
+   */
+  private bag: { pivot: Object3D; x: number; z: number; ax: number; az: number; vx: number; vz: number; spin: number; vs: number; due: { t: number; fx: number; fz: number }[] } | null = null
+
+  setPunchbag(x: number, z: number): void {
+    const pivot = new Object3D()
+    pivot.position.set(x, 2.35, z)
+    const hang = solid(
+      mergePainted([
+        cyl(0.012, 0.012, 0.3, { x: 0, y: -0.33, z: 0 }, HEX.metal, 6),
+        cyl(0.06, 0.25, 0.08, { x: 0, y: -0.4, z: 0 }, HEX.ink, 16),
+        cyl(0.25, 0.25, 1.0, { x: 0, y: -1.42, z: 0 }, HEX.punchbag, 16),
+        cyl(0.255, 0.255, 0.06, { x: 0, y: -1.0, z: 0 }, HEX.ink, 16),
+        cyl(0.25, 0.2, 0.08, { x: 0, y: -1.5, z: 0 }, HEX.ink, 16),
+      ]),
+    )
+    pivot.add(hang)
+    this.group.add(pivot)
+    this.bag = { pivot, x, z, ax: 0, az: 0, vx: 0, vz: 0, spin: 0, vs: 0, due: [] }
+  }
+
+  /** Someone threw a punch at (x, z), facing yaw: if it reaches the bag,
+   *  the bag takes it shortly. Returns true if it will land. */
+  strike(x: number, z: number, yaw: number): boolean {
+    const b = this.bag
+    if (!b) return false
+    const dx = b.x - x
+    const dz = b.z - z
+    const d = Math.hypot(dx, dz)
+    if (d > 1.3 || (Math.sin(yaw) * dx + Math.cos(yaw) * dz) / (d || 1) < 0.5) return false
+    b.due.push({ t: 0.24, fx: Math.sin(yaw), fz: Math.cos(yaw) })
+    return true
+  }
+
+  private swingBag(delta: number): void {
+    const b = this.bag
+    if (!b) return
+    for (let i = b.due.length - 1; i >= 0; i--) {
+      const h = b.due[i]
+      h.t -= delta
+      if (h.t > 0) continue
+      const kick = 0.75 + cosmetic() * 0.35
+      // Rotating about x by +a swings the bottom towards -z; about z, towards +x.
+      b.vx -= h.fz * kick
+      b.vz += h.fx * kick
+      b.vs += (cosmetic() - 0.5) * 1.6
+      b.due.splice(i, 1)
+    }
+    // A pendulum about a metre and a half long, losing its swing slowly.
+    const dt = Math.min(delta, 1 / 30)
+    const k = 6.5
+    const damp = 1.6
+    b.vx += (-k * b.ax - damp * b.vx) * dt
+    b.vz += (-k * b.az - damp * b.vz) * dt
+    b.ax += b.vx * dt
+    b.az += b.vz * dt
+    b.vs += (-4 * b.spin - 1.2 * b.vs) * dt
+    b.spin += b.vs * dt
+    b.pivot.rotation.set(b.ax, b.spin, b.az)
+  }
   private readonly beacons: Mesh[] = []
 
   /** Smaller chevrons over Keith and over whatever your jobs need. */
@@ -660,6 +725,7 @@ export class Dynamic {
 
   update(delta: number, opts: { flag: boolean; car: boolean; smokeAt: { x: number; z: number } | null; flagAt: { x: number; z: number } }): void {
     this.time += delta
+    this.swingBag(delta)
     this.moveItems(delta)
     // Doors have weight. The game moves each door's openness steadily; what
     // is drawn follows it on a spring, so a door gathers speed, swings a

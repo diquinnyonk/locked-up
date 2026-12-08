@@ -244,6 +244,7 @@ export class Game implements World {
     this.fixtures = built.fixtures
     scene.add(built.group)
     this.dynamic = new Dynamic(this.grid)
+    this.dynamic.setPunchbag(this.fixtures.punchbag.x, this.fixtures.punchbag.z)
     this.markOpenGround()
     scene.add(this.dynamic.group)
     this.grates = this.grid.grates
