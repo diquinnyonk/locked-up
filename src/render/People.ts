@@ -30,6 +30,10 @@ import {
   VectorKeyframeTrack,
   InterpolateLinear,
   InterpolateDiscrete,
+  AdditiveBlending,
+  CanvasTexture,
+  Sprite,
+  SpriteMaterial,
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { HEX, color } from '../art/palette'
@@ -520,6 +524,7 @@ const qDelta = new Quaternion()
 const m4 = new Matrix4()
 const tmpV = new Vector3()
 const tmpS = new Vector3()
+const tmpAim = new Vector3()
 /** Seconds to get up off the floor. */
 const RISE = 1.05
 const AXIS_X = new Vector3(1, 0, 0)
@@ -550,6 +555,22 @@ const FIGHT = [
 const FIGHT_ROUND = FIGHT.reduce((t, m) => t + m.len, 0)
 const LIE_BACK = 0.5
 const LIE_UP = 0.09
+
+/** The soft bloom round a lit torch lens, shared by every torch; its
+ *  opacity follows the dark (see People.setNight). */
+const GLOW = (() => {
+  const c = document.createElement('canvas')
+  c.width = c.height = 64
+  const g = c.getContext('2d')!
+  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+  r.addColorStop(0, 'rgba(255,250,225,1)')
+  r.addColorStop(0.18, 'rgba(255,236,170,0.75)')
+  r.addColorStop(0.45, 'rgba(255,214,130,0.22)')
+  r.addColorStop(1, 'rgba(255,200,110,0)')
+  g.fillStyle = r
+  g.fillRect(0, 0, 64, 64)
+  return new SpriteMaterial({ map: new CanvasTexture(c), blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })
+})()
 
 export class Person {
   readonly root = new Object3D()
@@ -632,6 +653,39 @@ export class Person {
     const own = () => createToonMaterial({ albedo: new Color(1, 1, 1), shadeTint: color(HEX.shade), rimColour: color(HEX.paper), rimStrength: 0.18 })
     this.extras.skirt.material = own()
     this.extras.tache.material = own()
+    // Two marks on the torch: the lens, and a point a metre down the beam,
+    // so the light on the floor follows the hand as it sweeps; a bloom on
+    // the lens itself.
+    const hand = bindPos('handslot.r')
+    const ibm = IBM[BONE_INDEX.get(boneName('handslot.r'))!]
+    this.lens.position.set(hand.x, hand.y, hand.z + 0.225).applyMatrix4(ibm)
+    this.aim.position.set(hand.x, hand.y, hand.z + 1.225).applyMatrix4(ibm)
+    const glow = new Sprite(GLOW)
+    glow.scale.setScalar(0.5)
+    glow.renderOrder = 5
+    this.lens.add(glow)
+    this.extras.torch.add(this.lens, this.aim)
+  }
+
+  private readonly lens = new Object3D()
+  private readonly aim = new Object3D()
+
+  /**
+   * Where this torch shines from and which way (world yaw), and how lit it
+   * is (0..1, fading as it comes out or goes away). Off camera nothing is
+   * posed, so the body's own heading stands in.
+   */
+  beam(b: Body, out: Vector3): { yaw: number; on: number } {
+    if (!this.seen || !b.visible) {
+      out.set(b.x + Math.sin(b.yaw) * 0.3, 1.4, b.z + Math.cos(b.yaw) * 0.3)
+      return { yaw: b.yaw, on: b.torch ? 1 : 0 }
+    }
+    const on = this.layers.get('torch') ?? 0
+    this.lens.updateWorldMatrix(true, false)
+    this.lens.getWorldPosition(out)
+    this.aim.updateWorldMatrix(false, false)
+    this.aim.getWorldPosition(tmpAim)
+    return { yaw: Math.atan2(tmpAim.x - out.x, tmpAim.z - out.z), on }
   }
 
   dress(b: Body, index: number): void {
@@ -1846,6 +1900,16 @@ export class People {
       s.setMatrixAt(i, m4)
     }
     s.instanceMatrix.needsUpdate = true
+  }
+
+  /** How dark it is (0 day .. 1 night): how bright the torch lenses glow. */
+  setNight(dark: number): void {
+    GLOW.opacity = dark
+  }
+
+  /** The torch beam of person `index` (see Person.beam). */
+  beam(index: number, body: Body, out: Vector3): { yaw: number; on: number } {
+    return this.people[index].beam(body, out)
   }
 
   paint(index: number, body: Body): void {

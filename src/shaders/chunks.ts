@@ -61,7 +61,7 @@ float fresnel(vec3 normal, vec3 viewDir, float power) {
 
 /**
  * Officers' torches after dark: up to eight beams, each (x, z, yaw, on) on
- * the floor plan, lighting what is in front of them, brightest near the
+ * the floor plan (on: 0..1, fading with the arm), lighting what is in front of them, brightest near the
  * bulb and in the middle of the beam. Added after the night tint, so a
  * beam reads warm in the dark. uNight scales them all (0 by day).
  */
@@ -73,7 +73,7 @@ vec3 torchLight(vec3 worldPos, vec3 normal) {
   float sum = 0.0;
   for (int i = 0; i < 8; i++) {
     vec4 t = uTorch[i];
-    if (t.w < 0.5) continue;
+    if (t.w < 0.01) continue;
     vec2 d = worldPos.xz - t.xy;
     // Out of reach: skip the rest (most of the screen, for most beams).
     if (dot(d, d) > 100.0) continue;
@@ -85,7 +85,7 @@ vec3 torchLight(vec3 worldPos, vec3 normal) {
     // Floors take it full; walls facing the bulb too; nothing above head height.
     vec3 toBulb = normalize(vec3(t.x - worldPos.x, 1.4 - worldPos.y, t.y - worldPos.z));
     float facing = max(dot(normal, toBulb), 0.0);
-    sum += cone * fall * (0.35 + 0.65 * facing) * (1.0 - smoothstep(2.0, 3.2, worldPos.y));
+    sum += t.w * cone * fall * (0.35 + 0.65 * facing) * (1.0 - smoothstep(2.0, 3.2, worldPos.y));
   }
   return vec3(1.0, 0.88, 0.62) * min(sum, 1.4) * uNight;
 }

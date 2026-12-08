@@ -288,6 +288,7 @@ const skyNight = color(HEX.night).clone()
 const clear = new Color()
 const camTarget = new Vector3()
 const camPos = new Vector3()
+const lens = new Vector3()
 /** What the camera is aimed at, eased separately from where it is. */
 const lookAt = new Vector3()
 let orbit = 0
@@ -392,13 +393,21 @@ engine.onUpdate((delta) => {
   for (const g of game.guards) g.body.torch = dark > 0.15 && g.ko <= 0
   if (dark > 0.05 && !game.player.inVent) {
     const me = game.player.body
+    // Each beam comes from the lens in the officer's hand and points where
+    // the hand points, so it sweeps with the arm and fades as they put it away.
     const lit = game.guards
-      .filter((g) => g.ko <= 0 && g.body.visible)
-      .map((g) => ({ x: g.body.x + Math.sin(g.body.yaw) * 0.3, z: g.body.z + Math.cos(g.body.yaw) * 0.3, yaw: g.body.yaw, d: Math.abs(g.body.x - me.x) + Math.abs(g.body.z - me.z) }))
-      .filter((t) => t.d < 40)
+      .filter((g) => g.ko <= 0 && g.body.visible && Math.abs(g.body.x - me.x) + Math.abs(g.body.z - me.z) < 40)
+      .map((g) => {
+        const d = Math.abs(g.body.x - me.x) + Math.abs(g.body.z - me.z)
+        const i = people ? game.bodies.indexOf(g.body) : -1
+        if (i < 0) return { x: g.body.x + Math.sin(g.body.yaw) * 0.3, z: g.body.z + Math.cos(g.body.yaw) * 0.3, yaw: g.body.yaw, on: 1, d }
+        const { yaw, on } = people!.beam(i, g.body, lens)
+        return { x: lens.x, z: lens.z, yaw, on, d }
+      })
       .sort((a, b) => a.d - b.d)
     setTorches(lit, smoothstep01((dark - 0.05) / 0.5))
   } else setTorches([], 0)
+  people?.setNight(game.player.inVent ? 0 : smoothstep01((dark - 0.1) / 0.5))
   clear.copy(skyDay).lerp(skyNight, dark)
   engine.renderer.setClearColor(clear)
   const hunted = game.alarm.active || game.guards.some((g) => g.chasing)

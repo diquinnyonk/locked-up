@@ -38,10 +38,10 @@ export const torches = Array.from({ length: 8 }, () => new Vector4())
 export const night = { value: 0 }
 
 /** Points the torches: `list` is up to eight beams; the rest go off. */
-export function setTorches(list: { x: number; z: number; yaw: number }[], darkness: number): void {
+export function setTorches(list: { x: number; z: number; yaw: number; on?: number }[], darkness: number): void {
   for (let i = 0; i < 8; i++) {
     const t = list[i]
-    if (t) torches[i].set(t.x, t.z, t.yaw, 1)
+    if (t) torches[i].set(t.x, t.z, t.yaw, t.on ?? 1)
     else torches[i].w = 0
   }
   night.value = darkness
