@@ -993,6 +993,7 @@ export class Person {
     else if (b.pose === 'sleep') this.sleep(b)
     else this.gaze(b, dt)
     this.gesture(b, dt)
+    this.rest(b, dt)
     if (b.pose === 'sit' && b.eating) this.eat(b)
     const creeping = !!b.sneak && (b.pose === 'walk' || b.pose === 'stand')
     this.crouch += ((creeping ? 1 : 0) - this.crouch) * (dt <= 0 ? 1 : 1 - Math.exp(-dt * 7))
@@ -1235,6 +1236,73 @@ export class Person {
     this.turn('head', AXIS_X, 0.14 * up + 0.06)
     this.turn('chest', AXIS_X, 0.06 + 0.04 * up)
     this.chewing = ph > 0.42 && ph < 0.95
+  }
+
+  /** The resting stance shown, and how far into it they are. */
+  private stance = 0
+  private stanceIn = 0
+
+  /**
+   * How someone stands about with nothing to do. After a few seconds still,
+   * the arms find a resting place: folded across the chest, clasped behind
+   * the back (an officer's habit) or hands on the hips, now and then changing
+   * to another, back to hanging loose to move or talk. Eased in and out, and
+   * laid over the idle so the breathing still shows.
+   */
+  private rest(b: Body, dt: number): void {
+    const still = (b.pose === 'stand' || b.pose === 'talk') && this.shownSpeed < 0.15 && !b.sneak && this.handR + this.handL < 0.05
+    let want = 0
+    if (b.stance !== undefined) want = b.stance
+    else if (still && b.poseTime > 2.5 && !this.isPlayer) {
+      // A new choice every quarter minute or so; some of the time, none.
+      const slot = Math.floor(b.poseTime / (13 / this.tempo) + this.glance)
+      const r = Math.abs(Math.sin(slot * 78.233 + this.glance * 3.1) * 43758.5453) % 1
+      if (b.uniform) want = r < 0.6 ? 2 : r < 0.8 ? 1 : r < 0.9 ? 3 : 0
+      else want = r < 0.35 ? 1 : r < 0.5 ? 3 : r < 0.62 ? 2 : 0
+    }
+    if (!still && b.stance === undefined) want = 0
+    // Out of one before into the next.
+    const k = dt <= 0 ? 1 : Math.min(1, dt * 2.2)
+    if (want !== this.stance) {
+      this.stanceIn = Math.max(0, this.stanceIn - k)
+      if (this.stanceIn === 0) this.stance = want
+    } else this.stanceIn = Math.min(1, this.stanceIn + k)
+    if (this.stance === 0 || this.stanceIn <= 0) return
+    const w = ease(this.stanceIn)
+    const s = Math.sin(this.mouthTime * 0.8 + this.glance) * 0.04
+    if (this.stance === 1) {
+      // Folded: upper arms forward and in, forearms across, one over the other.
+      for (const [side, out, over] of [['r', -1, 0.06], ['l', 1, -0.06]] as const) {
+        this.turn(`upperarm_${side}`, AXIS_X, (-0.12 + s + over) * w)
+        this.turn(`upperarm_${side}`, AXIS_Z, out * 0.12 * w)
+        this.turn(`lowerarm_${side}`, AXIS_X, -0.95 * w)
+        this.turn(`lowerarm_${side}`, AXIS_Y, out * -1.25 * w)
+        this.turn(`hand_${side}`, AXIS_Y, out * -0.3 * w)
+      }
+      this.turn('chest', AXIS_X, -0.04 * w)
+      this.turn('head', AXIS_X, 0.03 * w)
+    } else if (this.stance === 2) {
+      // Hands behind: arms back, forearms in to meet at the small of the back.
+      for (const [side, out] of [['r', -1], ['l', 1]] as const) {
+        this.turn(`upperarm_${side}`, AXIS_X, (0.32 + s) * w)
+        this.turn(`upperarm_${side}`, AXIS_Z, out * 0.1 * w)
+        this.turn(`lowerarm_${side}`, AXIS_Y, out * 1.5 * w)
+        this.turn(`lowerarm_${side}`, AXIS_X, -0.5 * w)
+      }
+      this.turn('chest', AXIS_X, -0.06 * w)
+      this.turn('head', AXIS_X, -0.03 * w)
+    } else if (this.stance === 3) {
+      // Hands on hips: elbows out, wrists back to the waist.
+      for (const [side, out] of [['r', -1], ['l', 1]] as const) {
+        this.turn(`upperarm_${side}`, AXIS_Z, out * (0.85 + s) * w)
+        this.turn(`upperarm_${side}`, AXIS_X, 0.15 * w)
+        this.turn(`lowerarm_${side}`, AXIS_Z, out * -1.4 * w)
+        this.turn(`lowerarm_${side}`, AXIS_Y, out * 0.6 * w)
+        this.turn(`hand_${side}`, AXIS_Z, out * -0.4 * w)
+      }
+      this.turn('chest', AXIS_X, -0.05 * w)
+      this.turn('hips', AXIS_X, 0.03 * w)
+    }
   }
 
   /** Passing the time with whoever stands next to them: their turn to talk. */

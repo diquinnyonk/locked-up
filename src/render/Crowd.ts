@@ -86,6 +86,9 @@ export interface Body {
   eating?: boolean
   /** Creeping: knees bent, bent low, eyes up. */
   sneak?: boolean
+  /** Forces a resting stance (1 folded arms, 2 hands behind, 3 hands on
+   *  hips, 0 loose); left unset, each person picks their own now and then. */
+  stance?: number
   /** A blow just landed: how hard (0..1), and where from. The renderer
    *  takes it (and sets it back to 0) and makes them flinch. */
   hit?: number

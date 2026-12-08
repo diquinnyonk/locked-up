@@ -46,6 +46,9 @@ const all: Spec[] = [
   { pose: 'sleep', speed: 0, label: 'sleep' },
   { pose: 'talk', speed: 0, label: 'talk', style: { talking: true } },
   { pose: 'sit', speed: 0, label: 'eat', seat: true, style: { eating: true } },
+  { pose: 'stand', speed: 0, label: 'folded', style: { stance: 1 } },
+  { pose: 'stand', speed: 0, label: 'behind', style: { stance: 2, top: HEX.guardShirt, trousers: HEX.guardTrousers, cap: true, uniform: true, hair: null } },
+  { pose: 'stand', speed: 0, label: 'hips', style: { stance: 3 } },
 ]
 const demo = q.get('demo') === 'loco' || q.get('demo') === 'getup'
 // `?demo=getup`: one person punched from the front and behind in turn,
