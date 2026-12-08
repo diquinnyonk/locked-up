@@ -32,6 +32,7 @@ export interface AnnexFixtures {
   punchbag: { x: number; z: number }
   gymMat: { x: number; z: number }
   dumbbells: { x: number; z: number }
+  treadmill: { x: number; z: number }
 }
 
 const at = (tx: number, ty: number, y = 0, ry = 0): Place => ({ x: (tx + 0.5) * TILE, y, z: (ty + 0.5) * TILE, ry })
@@ -77,6 +78,7 @@ export function furnishAnnexes(add: Add): AnnexFixtures {
     punchbag: { x: 0, z: 0 },
     gymMat: { x: 0, z: 0 },
     dumbbells: { x: 0, z: 0 },
+    treadmill: { x: 0, z: 0 },
   }
 
   // ---- Chapel: pews facing an altar, stained glass, an organ, and the
@@ -146,6 +148,7 @@ export function furnishAnnexes(add: Add): AnnexFixtures {
   add(box(0.08, 2.4, 0.08, { ...bagFrame, x: bagFrame.x - 0.6 }, HEX.steel), box(1.3, 0.08, 0.08, { ...bagFrame, y: 2.35 }, HEX.steel))
   // The bag itself hangs from the frame and swings (see Dynamic.setPunchbag).
   const tread = at(62, 45.8)
+  f.treadmill = { x: tread.x, z: tread.z }
   add(box(0.8, 0.2, 1.8, tread, HEX.ink), box(0.7, 1.1, 0.08, { ...tread, z: tread.z - 0.85 }, HEX.steelDark))
   f.gymMat = { x: at(65, 44.5).x, z: at(65, 44.5).z }
   add(box(4, 0.02, 2, { ...at(65, 44.5), y: 0.01 }, HEX.mat))

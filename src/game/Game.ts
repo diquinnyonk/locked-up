@@ -245,6 +245,7 @@ export class Game implements World {
     scene.add(built.group)
     this.dynamic = new Dynamic(this.grid)
     this.dynamic.setPunchbag(this.fixtures.punchbag.x, this.fixtures.punchbag.z)
+    this.dynamic.setTreadmill(this.fixtures.treadmill.x, this.fixtures.treadmill.z)
     this.markOpenGround()
     scene.add(this.dynamic.group)
     this.grates = this.grid.grates
@@ -854,6 +855,10 @@ export class Game implements World {
     this.sillyExits.updateDisguise(delta)
     this.dynamic.ducts.visible = this.player.inVent
     const carHere = this.carPresent
+    // The treadmill runs at the pace of whoever is on it (the belt's
+    // speed in metres a second is near enough the stride's).
+    const runner = this.prisoners.find((p) => p.treadmill > 0 && p.body.pose === 'walk')
+    this.dynamic.setTreadmillSpeed(runner ? runner.body.speed * 0.8 : 0)
     this.dynamic.update(delta, {
       flag: this.flagUp,
       car: carHere,

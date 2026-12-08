@@ -35,6 +35,8 @@ export abstract class Agent {
   private asked = ''
   /** Where this agent wants to face when standing still. */
   lookYaw: number | null = null
+  /** On a treadmill: the pace their legs keep while they go nowhere (0: not). */
+  treadmill = 0
 
   constructor(body: Body, protected readonly world: World) {
     this.body = body
@@ -148,6 +150,7 @@ export abstract class Agent {
   }
 
   stop(): void {
+    this.treadmill = 0
     this.path.length = 0
     this.wantSpeed = 0
     this.direct = null
@@ -236,7 +239,11 @@ export abstract class Agent {
     const speed = Math.hypot(vx, vz)
     this.nudge(vx * delta, vz * delta)
 
-    this.body.speed += (Math.min(speed, this.wantSpeed + 0.5) - this.body.speed) * Math.min(1, delta * 8)
+    // On a treadmill the legs keep going (spinning up and down gently),
+    // though the belt carries them back as fast as they go forward.
+    const belt = this.treadmill > 0 && this.path.length === 0 && this.body.pose === 'walk'
+    if (belt) this.body.speed += (this.treadmill - this.body.speed) * Math.min(1, delta * 2.5)
+    else this.body.speed += (Math.min(speed, this.wantSpeed + 0.5) - this.body.speed) * Math.min(1, delta * 8)
     let yaw = this.lookYaw
     if (speed > 0.3 && this.wantSpeed > 0) yaw = Math.atan2(vx, vz)
     if (yaw != null) {

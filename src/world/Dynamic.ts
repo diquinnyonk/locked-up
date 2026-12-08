@@ -126,6 +126,36 @@ export class Dynamic {
     this.bag = { pivot, x, z, ax: 0, az: 0, vx: 0, vz: 0, spin: 0, vs: 0, due: [] }
   }
 
+  /** The treadmill's belt: slats that run back under the runner's feet. */
+  private belt: { slats: Mesh[]; z: number; shift: number; speed: number } | null = null
+
+  setTreadmill(x: number, z: number): void {
+    const g = mergePainted([box(0.66, 0.012, 0.06, { x: 0, y: 0, z: 0 }, HEX.steelDark)])
+    const slats: Mesh[] = []
+    for (let i = 0; i < 8; i++) {
+      const m = solid(g)
+      m.position.set(x, 0.2, z)
+      this.group.add(m)
+      slats.push(m)
+    }
+    this.belt = { slats, z, shift: 0, speed: 0 }
+  }
+
+  /** How fast the belt runs now (the runner's pace; 0 when empty). */
+  setTreadmillSpeed(v: number): void {
+    if (this.belt) this.belt.speed = v
+  }
+
+  private runBelt(delta: number): void {
+    const b = this.belt
+    if (!b) return
+    const len = 1.6
+    b.shift = (b.shift + b.speed * delta) % len
+    b.slats.forEach((m, i) => {
+      m.position.z = b.z - len / 2 + ((i * len) / b.slats.length + b.shift) % len
+    })
+  }
+
   /** Someone threw a punch at (x, z), facing yaw: if it reaches the bag,
    *  the bag takes it shortly. Returns true if it will land. */
   strike(x: number, z: number, yaw: number): boolean {
@@ -726,6 +756,7 @@ export class Dynamic {
   update(delta: number, opts: { flag: boolean; car: boolean; smokeAt: { x: number; z: number } | null; flagAt: { x: number; z: number } }): void {
     this.time += delta
     this.swingBag(delta)
+    this.runBelt(delta)
     this.moveItems(delta)
     // Doors have weight. The game moves each door's openness steadily; what
     // is drawn follows it on a spring, so a door gathers speed, swings a

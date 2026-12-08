@@ -135,7 +135,8 @@ export function registerSolids(grid: Grid): void {
   }
   solid(at(68, 42.2).x, at(68, 42.2).z, 2, 0.5, false)
   solid(at(67.5, 45.5).x - 0.3, at(67.5, 45.5).z, 1.0, 0.5, false)
-  solid(at(62, 45.8).x, at(62, 45.8).z, 0.8, 1.8)
+  // Only the treadmill's console stops you: the belt can be stepped onto.
+  solid(at(62, 45.8).x, at(62, 45.8).z - 0.85, 0.8, 0.15)
 
   // ---- Library: shelves, the reading table and its two chairs ----
   solid(at(60.5, 49).x, 49 * TILE + 0.3 + 0.225, 4.6, 0.45, false)

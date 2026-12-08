@@ -54,6 +54,8 @@ export interface ActivitySpot {
   eat?: boolean
   /** A workout in the gym: 1 squats, 2 curls. */
   drill?: number
+  /** On the treadmill: the pace to jog at, and the belt's height. */
+  jog?: number
 }
 
 export class Prisoner extends Agent {
@@ -238,7 +240,7 @@ export class Prisoner extends Agent {
       return n === 1 ? 0 : -half + (k * (half * 2)) / (n - 1)
     }
     /**
-     * The gym, on the kit: working the punchbag, curls sat on a press
+     * The gym, on the kit: working the punchbag, a jog on the treadmill, curls sat on a press
      * bench, squats on the mat, curls at the dumbbell rack; or, with the
      * kit taken, shadow-boxing in a free corner.
      */
@@ -246,9 +248,11 @@ export class Prisoner extends Agent {
       const r = rng()
       const bag = f.punchbag
       const kit: ActivitySpot | null =
-        r < 0.2
+        r < 0.17
           ? { x: bag.x + (rng() - 0.5) * 0.3, z: bag.z + 0.85, pose: 'fight', yaw: Math.PI, dwell }
-          : r < 0.45 && f.gymBenches.length
+          : r < 0.3
+          ? { x: f.treadmill.x, z: f.treadmill.z + 0.2, pose: 'walk', yaw: Math.PI, dwell, jog: 2.4 + rng() * 0.8 }
+          : r < 0.47 && f.gymBenches.length
             ? (() => {
                 const b = f.gymBenches[Math.floor(rng() * f.gymBenches.length)]
                 return { x: b.x, z: b.z + 0.3, pose: 'sit' as Pose, yaw: rng() < 0.5 ? Math.PI / 2 : -Math.PI / 2, dwell, drill: 2 }
@@ -597,9 +601,13 @@ function buildPrisonerTree(world: World): Node<Prisoner> {
       s.body.pose = 'walk'
       s.body.eating = false
       s.body.drill = 0
+      s.treadmill = 0
       return 'running'
     }
     s.body.pose = spot.pose
+    // Stepped up onto the treadmill's belt.
+    s.treadmill = spot.jog ?? 0
+    if (spot.jog) s.body.y = 0.2
     s.body.eating = !!spot.eat
     s.body.drill = spot.drill ?? 0
     if (spot.yaw != null) s.lookYaw = spot.yaw
