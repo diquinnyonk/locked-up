@@ -460,6 +460,23 @@ function dumbbellGeometry(side: 'l' | 'r'): BufferGeometry {
   return onBone(mergeGeometries(parts), `handslot.${side}`)
 }
 
+/** A pool cue in the right hand: held near the butt, the shaft running
+ *  forward out of the fist and tapering to a pale tip. */
+function cueGeometry(): BufferGeometry {
+  // Along the hand slot's z, out of the fist towards the bridge hand.
+  const hand = bindPos('handslot.r')
+  const shaft = new CylinderGeometry(0.008, 0.016, 1.1, 8)
+  shaft.rotateX(Math.PI / 2)
+  shaft.translate(hand.x, hand.y, hand.z + 0.5)
+  const butt = new CylinderGeometry(0.016, 0.022, 0.34, 8)
+  butt.rotateX(Math.PI / 2)
+  butt.translate(hand.x, hand.y, hand.z - 0.22)
+  const tip = new CylinderGeometry(0.008, 0.008, 0.03, 8)
+  tip.rotateX(Math.PI / 2)
+  tip.translate(hand.x, hand.y, hand.z + 1.065)
+  return onBone(mergeGeometries([paint(shaft.toNonIndexed(), HEX.wood), paint(butt.toNonIndexed(), HEX.ink), paint(tip.toNonIndexed(), 0x5b8fd6)]), 'handslot.r')
+}
+
 /** A payphone receiver in the right hand: a grip with a cup at each end. */
 function handsetGeometry(): BufferGeometry {
   const hand = bindPos('handslot.r')
@@ -505,6 +522,7 @@ const ACCESSORY = {
   spoon: spoonGeometry(),
   handset: handsetGeometry(),
   torch: torchGeometry(),
+  cue: cueGeometry(),
   dumbbellR: dumbbellGeometry('r'),
   dumbbellL: dumbbellGeometry('l'),
   cap: capGeometry(),
@@ -676,6 +694,7 @@ export class Person {
       spoon: extra(ACCESSORY.spoon, 'handslot.r'),
       handset: extra(ACCESSORY.handset, 'handslot.r'),
       torch: extra(ACCESSORY.torch, 'handslot.r'),
+      cue: extra(ACCESSORY.cue, 'handslot.r'),
       dumbbellR: extra(ACCESSORY.dumbbellR, 'handslot.r'),
       dumbbellL: extra(ACCESSORY.dumbbellL, 'handslot.l'),
       cap: extra(ACCESSORY.cap, 'head'),
@@ -1190,6 +1209,9 @@ export class Person {
     const bells = this.drill === 2 && w > 0.4
     this.extras.dumbbellR.visible = bells
     this.extras.dumbbellL.visible = bells
+    w = this.layer('pool', b.pose === 'stand' && !!b.cue && this.shownSpeed < 0.3, dt, 2)
+    this.extras.cue.visible = !!b.cue && (b.pose === 'stand' || b.pose === 'walk') && !b.shiv
+    if (w > 0) this.pool(w)
     w = this.layer('phone', b.pose === 'phone', dt, 2.5)
     if (w > 0) this.call(w)
     // Kneeling to dig eases in and out like any other blend.
@@ -1592,6 +1614,43 @@ export class Person {
       this.turn('spine', AXIS_X, -0.05 * (r + l) * w)
       this.turn('head', AXIS_X, -0.06 * (r + l) * w)
     }
+  }
+
+  /**
+   * Pool: every few seconds they bend in over the table, the left hand
+   * flat on the cloth for a bridge and the cue drawn back along the right
+   * forearm; two slow practice strokes, a pause, the shot, and they stay
+   * down a moment watching it roll before straightening to chalk up and
+   * wait their turn.
+   */
+  private pool(w: number): void {
+    const t = (this.life * this.tempo + this.glance * 3) % 7
+    // 0..1 how far down over the table, eased in and out.
+    const down = t < 0.7 ? ease(t / 0.7) : t < 4.6 ? 1 : t < 5.4 ? 1 - ease((t - 4.6) / 0.8) : 0
+    // The stroke: two practice strokes, a stillness, then the shot.
+    let stroke = 0
+    if (t > 0.9 && t < 2.9) stroke = Math.sin(((t - 0.9) / 1.0) * Math.PI * 2) * 0.5
+    else if (t > 3.3 && t < 3.6) stroke = -ease((t - 3.3) / 0.3) * 0.6
+    else if (t >= 3.6 && t < 3.75) stroke = -0.6 + ease((t - 3.6) / 0.15) * 1.4
+    else if (t >= 3.75 && t < 4.6) stroke = 0.8
+    const k = down * w
+    // The table comes up to their chest, so it is a lean, not a fold.
+    this.turn('spine', AXIS_X, 0.5 * k)
+    this.turn('chest', AXIS_X, 0.15 * k)
+    this.turn('head', AXIS_X, -0.5 * k)
+    this.turn('hips', AXIS_Y, -0.25 * k)
+    // The bridge hand reaches out and down to the cloth.
+    this.turn('upperarm_l', AXIS_X, -1.25 * k)
+    this.turn('upperarm_l', AXIS_Z, 0.15 * k)
+    this.turn('lowerarm_l', AXIS_X, -0.2 * k)
+    // The cue arm: upper arm back and steady, the forearm the pendulum.
+    this.turn('upperarm_r', AXIS_X, (0.35 * k - 0.15 * (1 - down)) * w)
+    this.turn('upperarm_r', AXIS_Z, -0.12 * w)
+    this.turn('lowerarm_r', AXIS_X, (-1.1 * k + stroke * 0.6 * k - 0.6 * (1 - down)) * w)
+    // The wrist cocked so the cue rises from the hip to the cloth, and turned
+    // back against each stroke so the cue slides along its line rather
+    // than see-sawing.
+    this.turn('hand_r', AXIS_X, (-0.45 - stroke * 0.6) * k)
   }
 
   /**

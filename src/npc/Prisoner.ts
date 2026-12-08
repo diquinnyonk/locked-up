@@ -56,6 +56,8 @@ export interface ActivitySpot {
   drill?: number
   /** On the treadmill: the pace to jog at, and the belt's height. */
   jog?: number
+  /** Playing pool, cue in hand. */
+  cue?: boolean
 }
 
 export class Prisoner extends Agent {
@@ -338,9 +340,21 @@ export class Prisoner extends Agent {
               }, 0.6) ?? anyTile('hub', 'stand', 10)
           } else spot = pick(() => (room === 'gym' ? workout(15) : anyTile(room, 'sit', 15)), 1.0) ?? anyTile('hub', 'stand', 10)
         } else if (r < 0.35) {
+          // A game of pool: a player at the rim with a cue, leaning in to
+          // take their shots; the rest stand back and watch the table.
           const pt = f.poolTable
+          const playing = pick(() => {
+            const end = rng() < 0.35
+            const side = rng() < 0.5 ? -1 : 1
+            const along = (rng() - 0.5) * (end ? 1.4 : 3.0)
+            const x = end ? pt.x + side * 2.6 : pt.x + along
+            const z = end ? pt.z + along : pt.z + side * 1.7
+            return { x, z, pose: 'stand' as Pose, yaw: Math.atan2(pt.x + (end ? 0 : along * 0.3) - x, pt.z - z), dwell: 16, cue: true }
+          }, 1.4, 3)
           const a = rng() * Math.PI * 2
-          spot = { x: pt.x + Math.cos(a) * 2.8, z: pt.z + Math.sin(a) * 1.8, pose: 'stand', dwell: 12 }
+          const wx = pt.x + Math.cos(a) * 2.9
+          const wz = pt.z + Math.sin(a) * 1.9
+          spot = rng() < 0.55 && playing ? playing : { x: wx, z: wz, pose: 'stand', yaw: Math.atan2(pt.x - wx, pt.z - wz), dwell: 12 }
         } else if (r < 0.5) spot = pick(() => anyTile('games', 'sit', 15), 1.0) ?? anyTile('hub', 'stand', 10)
         else if (r < 0.65) {
           // A phone to yourself; the rest queue up behind, or give up.
@@ -601,6 +615,7 @@ function buildPrisonerTree(world: World): Node<Prisoner> {
       s.body.pose = 'walk'
       s.body.eating = false
       s.body.drill = 0
+      s.body.cue = false
       s.treadmill = 0
       return 'running'
     }
@@ -610,6 +625,7 @@ function buildPrisonerTree(world: World): Node<Prisoner> {
     if (spot.jog) s.body.y = 0.2
     s.body.eating = !!spot.eat
     s.body.drill = spot.drill ?? 0
+    s.body.cue = !!spot.cue
     if (spot.yaw != null) s.lookYaw = spot.yaw
     // Watch the player if they are close and up to something.
     if (s.temperament === 'snitch' && (p.dodgy > 0 || p.disguise) && s.distanceTo(p.body.x, p.body.z) < 7 && !s.report && s.grudge + 0.4 + s.reportsMade * 0.15 > world.rng() * 1.2) {

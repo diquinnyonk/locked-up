@@ -95,6 +95,8 @@ export interface Body {
   climbing?: boolean
   /** Working out: 1 squats, 2 curls (0 or unset: not). */
   drill?: number
+  /** Playing pool: a cue in hand, leaning in over the table for shots. */
+  cue?: boolean
   /** Down on the knees scraping at the tunnel. */
   digging?: boolean
   /** A blow just landed: how hard (0..1), and where from. The renderer
