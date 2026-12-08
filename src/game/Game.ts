@@ -1231,6 +1231,8 @@ export class Game implements World {
       b.yaw += d * Math.min(1, delta * 12)
     }
     b.y = p.inVent ? WALL_TOP : 0
+    // While lining up a pool shot, a faint guide to where the white will strike.
+    this.dynamic.aimGuide(b.cueTime != null && b.cueTime < 3.6 && this.fightingFor <= 0 ? b.yaw : null)
     if (p.inVent) b.pose = 'crawl'
     else if (this.seated) b.pose = 'sit'
     else if (this.fightingFor > 0 || this.trainingFor > 0) b.pose = 'fight'

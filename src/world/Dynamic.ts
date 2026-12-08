@@ -16,6 +16,7 @@ import {
   InstancedMesh,
   InstancedBufferAttribute,
   CircleGeometry,
+  PlaneGeometry,
   Matrix4,
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -202,46 +203,81 @@ export class Dynamic {
     let target = left[Math.floor(cosmetic() * left.length)]
     let aimX = target.x
     let aimZ = target.z
+    let cut = 0.6
     if (player) {
-      // A real pot: of every ball and pocket, the one whose shot lines up
-      // best with where they face and has the thinnest cut. The white goes
-      // at the ghost ball, the spot that sends the target at the pocket.
-      const fx = Math.sin(yaw)
-      const fz = Math.cos(yaw)
-      let best = -Infinity
-      for (const b of left)
-        for (const [px, pz] of POCKETS) {
-          const kx = t.x + px * 1.82 - b.x
-          const kz = t.z + pz * 0.92 - b.z
-          const kd = Math.hypot(kx, kz) || 1
-          const gx = b.x - (kx / kd) * 0.2
-          const gz = b.z - (kz / kd) * 0.2
-          const cx = gx - cue.x
-          const cz = gz - cue.z
-          const cd = Math.hypot(cx, cz) || 1
-          const cut = (cx * kx + cz * kz) / (cd * kd)
-          if (cut < 0.35) continue
-          const facing = (cx * fx + cz * fz) / cd
-          const score = facing * 1.2 + cut - kd * 0.15 - cd * 0.1
-          if (score > best) {
-            best = score
-            target = b
-            aimX = gx
-            aimZ = gz
-          }
-        }
-      if (best === -Infinity) {
-        aimX = target.x
-        aimZ = target.z
-      }
+      const plan = this.planPot(yaw)
+      if (plan) ({ target, aimX, aimZ, cut } = plan)
     }
     // A little error in every shot; more from the regulars, who are not trying.
-    const ang = Math.atan2(aimX - cue.x, aimZ - cue.z) + (cosmetic() - 0.5) * (player ? 0.05 : 0.12)
+    // Thin cuts are harder: the error grows as the cut does.
+    const ang = Math.atan2(aimX - cue.x, aimZ - cue.z) + (cosmetic() - 0.5) * (player ? 0.025 + (1 - cut) * 0.13 : 0.12)
     const v = player ? 3.0 + cosmetic() * 0.8 : 2.4 + cosmetic() * 1.6
     cue.vx = Math.sin(ang) * v
     cue.vz = Math.cos(ang) * v
     this.shotBy = player ? 'player' : 'other'
     return true
+  }
+
+  /**
+   * The pot that best suits someone facing yaw: of every ball and pocket,
+   * the one whose shot lines up best with where they face and has the
+   * straightest cut. The white goes at the ghost ball, the spot that sends
+   * the target at the pocket. Null with nothing on.
+   */
+  private planPot(yaw: number): { target: PoolBall; aimX: number; aimZ: number; cut: number } | null {
+    const t = this.pool
+    if (!t) return null
+    const cue = t.balls[0]
+    const cx0 = cue.sunk >= 0 ? t.x - 0.95 : cue.x
+    const cz0 = cue.sunk >= 0 ? t.z : cue.z
+    const fx = Math.sin(yaw)
+    const fz = Math.cos(yaw)
+    let best = -Infinity
+    let out: { target: PoolBall; aimX: number; aimZ: number; cut: number } | null = null
+    for (const b of t.balls.slice(1)) {
+      if (b.sunk >= 0) continue
+      for (const [px, pz] of POCKETS) {
+        const kx = t.x + px * 1.82 - b.x
+        const kz = t.z + pz * 0.92 - b.z
+        const kd = Math.hypot(kx, kz) || 1
+        const gx = b.x - (kx / kd) * 0.2
+        const gz = b.z - (kz / kd) * 0.2
+        const cx = gx - cx0
+        const cz = gz - cz0
+        const cd = Math.hypot(cx, cz) || 1
+        const cut = (cx * kx + cz * kz) / (cd * kd)
+        if (cut < 0.35) continue
+        const score = ((cx * fx + cz * fz) / cd) * 1.2 + cut - kd * 0.15 - cd * 0.1
+        if (score > best) {
+          best = score
+          out = { target: b, aimX: gx, aimZ: gz, cut }
+        }
+      }
+    }
+    return out
+  }
+
+  /** A faint line from the white to where it will strike, while lining up. */
+  private guide: Mesh | null = null
+
+  aimGuide(yaw: number | null): void {
+    const t = this.pool
+    if (!t) return
+    if (!this.guide) {
+      this.guide = new Mesh(new PlaneGeometry(1, 0.025).rotateX(-Math.PI / 2).translate(0.5, 0, 0), new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false }))
+      this.group.add(this.guide)
+    }
+    const plan = yaw == null ? null : this.planPot(yaw)
+    this.guide.visible = !!plan
+    if (!plan) return
+    const cue = t.balls[0]
+    const x0 = cue.sunk >= 0 ? t.x - 0.95 : cue.x
+    const z0 = cue.sunk >= 0 ? t.z : cue.z
+    const dx = plan.aimX - x0
+    const dz = plan.aimZ - z0
+    this.guide.position.set(x0, 0.866, z0)
+    this.guide.rotation.set(0, Math.atan2(-dz, dx), 0)
+    this.guide.scale.set(Math.hypot(dx, dz), 1, 1)
   }
 
   /**
