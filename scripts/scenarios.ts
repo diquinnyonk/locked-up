@@ -1542,6 +1542,17 @@ check('phone: "soon" flagged once they learn', !screenCall('see you soon bruv lo
     answered ||= game.prisoners.some((q) => q.body.throwT != null && (sb as any).winding.some((w: any) => w.at === 'player'))
   }
   check('snow: R throws a snowball at whoever you face', !!offer && wound && sb.thrown > thrownBefore, `${offer?.label} wound ${wound} thrown ${thrownBefore} to ${sb.thrown}`)
+  // Five of yours land: a badge for it.
+  for (let k = 0; k < 6 && sb.playerHits < 5; k++) {
+    pb.x = c.body.x
+    pb.z = c.body.z - 5
+    c.body.pose = 'stand'
+    c.body.speed = 0
+    c.body.x = pb.x
+    if (pb.throwT == null) sb.throwAt('player', c, true)
+    for (let i = 0; i < 25; i++) run(game, 0.1)
+  }
+  check('snow: five of your snowballs landing earns Cold shoulder', sb.playerHits >= 5 && (game as any).achieved.has('snowball'), `${sb.playerHits} of yours landed`)
 }
 
 {

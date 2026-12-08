@@ -37,6 +37,8 @@ export class Snowballs {
   private next = 3
   /** Hits so far (for the scenarios). */
   hits = 0
+  /** Snowballs of yours that landed. */
+  playerHits = 0
   thrown = 0
 
   constructor(private readonly game: Game) {}
@@ -145,6 +147,7 @@ export class Snowballs {
         g.dynamic.splat(f.x, Math.max(0.08, f.y), f.z, hit ? 1 : 0.6)
         if (hit) {
           this.hits++
+          if (f.by === 'player' && ++this.playerHits === 5) g.achieve('snowball')
           strike(t, this.body(f.by), 0.3)
           if (f.at === 'player') g.toast(['Snow down your collar.', 'Right in the ear. Cold.', 'Splat. Everyone saw that.'][Math.floor(g.rng() * 3)], 'neutral')
           else if (g.rng() < 0.4 || f.by === 'player') g.say(t, ['Oi!', 'Right, you!', 'Down my neck!', "That's it, you're getting it.", 'Ha! Missed. No, wait.'][Math.floor(g.rng() * 5)], 1.8)
