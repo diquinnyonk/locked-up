@@ -1038,6 +1038,7 @@ export class Person {
     if (b.pose === 'search' && !b.digging) this.rummage(b, dt)
     else this.handsOn = 0
     if (this.carrying(b)) this.shine(b)
+    if (b.pose === 'cuffed') this.cuffed(b)
     if (b.pose === 'phone') this.call(b, dt)
     else this.onPhone = 0
     // Kneeling to dig eases in and out like any other blend.
@@ -1357,6 +1358,23 @@ export class Person {
   }
 
   private kneel = 0
+
+  /**
+   * Cuffed: wrists together behind the back, so the arms no longer swing;
+   * the shoulders hunched forward and the head down, with only a glance up
+   * now and then.
+   */
+  private cuffed(b: Body): void {
+    const up = Math.max(0, Math.sin(b.poseTime * 0.5 + this.glance)) ** 6
+    for (const [side, out] of [['r', -1], ['l', 1]] as const) {
+      this.turn(`upperarm_${side}`, AXIS_X, 0.5)
+      this.turn(`upperarm_${side}`, AXIS_Z, -out * 0.05)
+      this.turn(`lowerarm_${side}`, AXIS_Y, out * 2.3)
+      this.turn(`lowerarm_${side}`, AXIS_X, -0.3)
+    }
+    this.turn('chest', AXIS_X, 0.12)
+    this.turn('head', AXIS_X, 0.28 - 0.3 * up)
+  }
 
   /** Holding a torch now: walking or standing about, not fighting or searching. */
   private carrying(b: Body): boolean {
