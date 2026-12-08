@@ -1433,6 +1433,25 @@ check('phone: "soon" flagged once they learn', !screenCall('see you soon bruv lo
 }
 
 {
+  // Knots in the yard: nobody is put standing inside someone else.
+  const { game } = fresh()
+  game.clock.skipTo(13 * 60 + 5)
+  let worst = 9
+  let pairs = 0
+  for (let k = 0; k < 6; k++) {
+    run(game, 20)
+    const st = game.prisoners.filter((o) => o.spot?.pose === 'stand' && game.grid.zoneAtWorld(o.spot.x, o.spot.z) === 'yard')
+    for (let i = 0; i < st.length; i++)
+      for (let j = i + 1; j < st.length; j++) {
+        const d = Math.hypot(st[i].spot!.x - st[j].spot!.x, st[i].spot!.z - st[j].spot!.z)
+        if (d < 1.6) pairs++
+        worst = Math.min(worst, d)
+      }
+  }
+  check('yard: people in a knot stand a shoulder apart', pairs > 5 && worst >= 0.55, `${pairs} close pairs, nearest ${worst.toFixed(2)} m`)
+}
+
+{
   // Pool: shots from the end of the table pot balls, the white comes back
   // when it goes in, and nothing ever leaves the cloth.
   const { game } = fresh()

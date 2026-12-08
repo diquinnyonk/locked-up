@@ -315,8 +315,8 @@ export class Prisoner extends Agent {
             pick(() => {
               const b = benches[Math.floor(rng() * benches.length)]
               return { x: b.x + seat(1.0), z: b.z, pose: 'sit', dwell: 20 }
-            }, 0.6) ?? anyTile('yard', 'stand', 6)
-        } else if (r > 0.88) spot = pick(() => workout(12), 1.0) ?? anyTile('yard', 'stand', 6)
+            }, 0.6) ?? pick(() => anyTile('yard', 'stand', 6), 0.8) ?? anyTile('yard', 'stand', 6)
+        } else if (r > 0.88) spot = pick(() => workout(12), 1.0) ?? pick(() => anyTile('yard', 'stand', 6), 0.8) ?? anyTile('yard', 'stand', 6)
         else {
           // Most join someone already standing about, their own firm's
           // first, and face them: the yard falls into little knots.
@@ -325,12 +325,20 @@ export class Prisoner extends Agent {
           const pool = mates.length && rng() < 0.7 ? mates : standing
           const near = (o: Prisoner) => w.prisoners.filter((q) => q.spot && Math.abs(q.spot.x - o.spot!.x) + Math.abs(q.spot.z - o.spot!.z) < 2.5).length
           const host = rng() < 0.65 && pool.length ? pool[Math.floor(rng() * pool.length)] : null
-          const a = rng() * Math.PI * 2
-          const x = host ? host.spot!.x + Math.sin(a) * 1.15 : 0
-          const z = host ? host.spot!.z + Math.cos(a) * 1.15 : 0
-          if (host && near(host) < 4 && w.grid.zoneAtWorld(x, z) === 'yard') {
+          // A place in the ring round them that nobody else in the knot
+          // has, a shoulder's width from the next: a few tries round it.
+          let x = 0
+          let z = 0
+          let room = false
+          for (let i = 0; host && i < 8 && !room; i++) {
+            const a = rng() * Math.PI * 2
+            x = host.spot!.x + Math.sin(a) * 1.15
+            z = host.spot!.z + Math.cos(a) * 1.15
+            room = w.grid.zoneAtWorld(x, z) === 'yard' && !others.some((o) => o !== host && Math.hypot(o.spot!.x - x, o.spot!.z - z) < 0.8)
+          }
+          if (host && room && near(host) < 4) {
             spot = { x, z, pose: 'stand', yaw: Math.atan2(host.spot!.x - x, host.spot!.z - z), dwell: 8 + rng() * 10 }
-          } else spot = anyTile('yard', 'stand', 4 + rng() * 8)
+          } else spot = pick(() => anyTile('yard', 'stand', 4 + rng() * 8), 0.8) ?? anyTile('yard', 'stand', 4 + rng() * 8)
         }
         break
       }
