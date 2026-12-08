@@ -1238,6 +1238,8 @@ export class Person {
     w = this.layer('bat', b.pose === 'stand' && !!b.bat && this.shownSpeed < 0.3, dt, 2.5)
     this.extras.bat.visible = !!b.bat && (b.pose === 'stand' || b.pose === 'walk') && !b.shiv
     if (w > 0) this.tableTennis(w, b.rally)
+    w = this.layer('radio', !!b.radio && b.pose !== 'down' && b.pose !== 'sleep' && b.pose !== 'crawl', dt, 6)
+    if (w > 0) this.keyRadio(w)
     w = this.layer('phone', b.pose === 'phone', dt, 2.5)
     if (w > 0) this.call(w)
     // Kneeling to dig eases in and out like any other blend.
@@ -1867,6 +1869,24 @@ export class Person {
    * and then comes up to make a point, and every so often they glance round
    * to see who is listening.
    */
+  /**
+   * On the radio: the left hand comes across to the set clipped on the right
+   * of the chest and holds the button, the chin tucks down and round to talk
+   * into it, and the words come in little nods. Over a walk or a run, so the
+   * legs carry on.
+   */
+  private keyRadio(w: number): void {
+    const t = this.life * 9
+    const nod = Math.max(0, Math.sin(t)) * 0.06
+    this.turn('upperarm_l', AXIS_X, -0.8 * w)
+    this.turn('upperarm_l', AXIS_Z, -1.6 * w)
+    this.turn('lowerarm_l', AXIS_X, -1.0 * w)
+    this.turn('lowerarm_l', AXIS_Y, -0.4 * w)
+    this.turn('head', AXIS_X, (0.28 + nod) * w)
+    this.turn('head', AXIS_Y, -0.3 * w)
+    this.turn('head', AXIS_Z, -0.1 * w)
+  }
+
   private call(w: number): void {
     const t = this.life * this.tempo + this.glance
     const point = Math.max(0, Math.sin(t * 0.7)) ** 4

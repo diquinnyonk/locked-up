@@ -121,6 +121,9 @@ export class Guard extends Agent {
     return this.ko <= 0
   }
 
+  /** Seconds left on the radio, calling in a sighting. */
+  radioFor = 0
+
   tick(): void {
     this.tree.tick(this)
   }
@@ -128,6 +131,9 @@ export class Guard extends Agent {
   /** Per-frame senses: vision runs every frame so detection never lags a tick. */
   sense(delta: number): void {
     this.warnCooldown -= delta
+    // Calling it in: a couple of seconds on the radio.
+    this.radioFor -= delta
+    this.body.radio = this.radioFor > 0 && this.ko <= 0
     if (this.ko > 0) {
       this.suspicion = 0
       this.chasing = false
@@ -212,6 +218,7 @@ export class Guard extends Agent {
     if (this.suspicion >= 1 && sees && p.illegal === 2 && !this.chasing) {
       this.chasing = true
       this.say(pick(w.rng, [`Oi! ${p.name}! Stop right there, you absolute weapon!`, 'Escape! Escape! Somebody put the kettle down and RUN!', `Stop, ${p.name}! I've got a bad knee!`, 'Code red! Code red! Somebody fetch my whistle!', `${p.name}! I can SEE you! Mostly!`]), 2.5)
+      this.radioFor = 2.4
       w.alarm.active = true
       w.alarm.timer = 40
       w.alarm.x = p.body.x

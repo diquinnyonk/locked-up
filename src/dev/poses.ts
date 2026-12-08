@@ -63,6 +63,7 @@ const all: Spec[] = [
   { pose: 'stand', speed: 0, label: 'pool', style: { cue: true } },
   { pose: 'stand', speed: 0, label: 'bat', style: { bat: true } },
   { pose: 'walk', speed: 2.4, label: 'torch', style: { torch: true, top: HEX.guardShirt, trousers: HEX.guardTrousers, cap: true, uniform: true, hair: null } },
+  { pose: 'stand', speed: 0, label: 'radio', style: { radio: true, top: HEX.guardShirt, trousers: HEX.guardTrousers, cap: true, uniform: true, hair: null } },
   { pose: 'sit', speed: 0, label: 'sitlean', seat: true, style: { stance: 1 } },
   { pose: 'sit', speed: 0, label: 'sitback', seat: true, style: { stance: 2 } },
   { pose: 'search', speed: 0, label: 'dig', style: { digging: true } },

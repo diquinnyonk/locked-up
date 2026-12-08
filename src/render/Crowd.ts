@@ -91,6 +91,8 @@ export interface Body {
   stance?: number
   /** After dark, an officer's torch in the right hand, held out ahead. */
   torch?: boolean
+  /** An officer keying the radio on their chest to call something in. */
+  radio?: boolean
   /** Going up a rope hand over hand (with the wave pose). */
   climbing?: boolean
   /** Working out: 1 squats, 2 curls (0 or unset: not). */
