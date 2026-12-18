@@ -277,6 +277,16 @@ textarea {
   color: var(--quiet);
   line-height: 1.6;
 }
+.sponsor {
+  margin-top: 0.8rem;
+  font-size: var(--step-small);
+  color: var(--quiet);
+  line-height: 1.6;
+}
+.sponsor a {
+  color: var(--ink);
+  text-underline-offset: 3px;
+}
 
 /* ---- HUD: a prison ID card, top left ---- */
 #hud {
